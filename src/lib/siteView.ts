@@ -44,7 +44,14 @@ document.addEventListener('click',function(e){
   if(mode==='pick'){
     e.preventDefault();e.stopPropagation();
     var hit=findImage(e.clientX,e.clientY);
-    if(!hit){send({k:'pick-none'});return}
+    if(!hit){
+      // 그림 파일을 못 찾으면 그 자리의 칸(40px 넘는 가장 작은 요소)을 찍도록 알려 준다
+      var els=document.elementsFromPoint?document.elementsFromPoint(e.clientX,e.clientY):[],box=null;
+      for(var k=0;k<els.length;k++){var rr=els[k].getBoundingClientRect();if(rr.width>=40&&rr.height>=40&&els[k]!==document.body&&els[k]!==document.documentElement){box=rr;break}}
+      if(box){show(els[k]);send({k:'pick-box',rect:{x:Math.max(0,box.left),y:Math.max(0,box.top),w:Math.min(box.width,innerWidth),h:Math.min(box.height,innerHeight)},tags:els.slice(0,6).map(function(x){return x.tagName}).join(',')})}
+      else send({k:'pick-none'});
+      return;
+    }
     show(hit.el);var r=hit.el.getBoundingClientRect();
     send({k:'pick',src:hit.src,rect:{x:r.left,y:r.top,w:r.width,h:r.height}});return;
   }

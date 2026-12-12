@@ -91,7 +91,7 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return
-      const d = e.data as { t?: string; k?: string; href?: string; id?: string; url?: string; w?: number; h?: number; msg?: string; src?: string } | null
+      const d = e.data as { t?: string; k?: string; href?: string; id?: string; url?: string; w?: number; h?: number; msg?: string; src?: string; rect?: { x: number; y: number; w: number; h: number } } | null
       if (!d || d.t !== MSG) return
       if (d.k === 'ready') {
         frame.current.contentWindow?.postMessage({ t: MSG, k: 'mode', mode: modeRef.current === 'pick' ? 'pick' : '' }, '*')
@@ -104,6 +104,9 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
           .then((blob) => add({ blob, pageUrl: curRef.current, imageUrl: src }))
           .catch(() => setNote({ text: '이 그림은 받지 못했어요. 「영역」으로 드래그해서 담아 보세요.', err: true }))
           .finally(() => setBusy(''))
+      } else if (d.k === 'pick-box' && d.rect) {
+        // 그림 파일이 아닌 곳(그려진 칸 등): 그 칸을 찍어 담는다
+        captureRef.current('region', d.rect)
       } else if (d.k === 'pick-none') {
         setNote({ text: '그 자리에서 그림을 못 찾았어요. 그림 위를 눌러 주세요.', err: true })
       } else if (d.k === 'shot' && pending.current && d.id === pending.current.id && typeof d.url === 'string' && d.url.startsWith('data:image/')) {
@@ -145,6 +148,9 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
       }
     }, 40000)
   }
+
+  const captureRef = useRef(capture)
+  captureRef.current = capture
 
   // 영역 드래그: iframe 위에 덮은 칸에서 손가락으로 사각형을 그린다
   const pt = (e: React.PointerEvent) => {
