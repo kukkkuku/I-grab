@@ -23,7 +23,7 @@ type Tab = 'drawer' | 'sites' | 'all'
 const tabFromHash = (): Tab => (location.hash === '#/sites' ? 'sites' : location.hash === '#/all' ? 'all' : 'drawer')
 
 type Modal =
-  | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; imageUrls?: (string | undefined)[]; siteId?: string }
+  | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; imageUrls?: (string | undefined)[]; siteId?: string; folderId?: string }
   | { k: 'edit'; c: Capture }
   | { k: 'site'; site?: Site }
   | { k: 'folder'; folder?: Folder }
@@ -42,6 +42,8 @@ export default function App() {
   const [visit, setVisit] = useState<Visit | null>(null)
   const [browse, setBrowse] = useState<Site | null>(null)
   const [book, setBook] = useState<{ title: string; ids: string[] } | null>(null)
+  /** 책 안에서 「사이트에서 담기」를 누르면, 사이트에서 담은 캡쳐를 이 책에 넣는다 */
+  const [targetBook, setTargetBook] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
 
   const reload = useCallback(async () => {
@@ -86,9 +88,9 @@ export default function App() {
     return () => clearTimeout(t)
   }, [toast])
 
-  const go = (t: Tab) => {
+  const go = (t: Tab, keepFolder = false) => {
     setTab(t)
-    if (t === 'drawer') setOpenFolder(null)
+    if (t === 'drawer' && !keepFolder) setOpenFolder(null)
     history.replaceState(null, '', t === 'drawer' ? location.pathname + location.search : `#/${t}`)
   }
 
@@ -99,6 +101,7 @@ export default function App() {
   }, [captures])
   const viewItems = useMemo(() => (view ? view.ids.map((id) => captures.find((c) => c.id === id)).filter((c): c is Capture => !!c) : []), [view, captures])
   const visitSite = visit ? sites.find((s) => s.id === visit.siteId) : undefined
+  const targetBookName = targetBook ? folders.find((f) => f.id === targetBook)?.name : undefined
 
   const newFolder = async (name: string) => {
     const f = { id: uid(), name, created: Date.now() }
@@ -131,7 +134,7 @@ export default function App() {
     <div className="mx-auto min-h-full max-w-xl overflow-x-hidden px-4 pb-28 md:max-w-3xl lg:max-w-5xl" style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
       <header className="mb-3 flex items-center justify-between gap-2">
         <div role="tablist" className="flex min-w-0 gap-0.5 overflow-x-auto">
-          {tabBtn('drawer', '서랍', <Archive size={18} />)}
+          {tabBtn('drawer', '책장', <Archive size={18} />)}
           {tabBtn('sites', '사이트', <Globe size={18} />)}
           {tabBtn('all', '전체', <LayoutGrid size={18} />)}
         </div>
@@ -150,7 +153,22 @@ export default function App() {
           onFolderMenu={(f) => setModal({ k: 'folder', folder: f })}
           onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })}
           onBook={(title, list) => setBook({ title, ids: list.map((c) => c.id) })}
+          onAddPhotos={(id) => setModal({ k: 'add', imgs: [], folderId: id })}
+          onAddFromSites={(id) => {
+            setTargetBook(id)
+            go('sites')
+          }}
         />
+      )}
+      {tab === 'sites' && targetBookName && (
+        <div className="mb-3 flex items-center justify-between rounded-xl bg-clay-soft px-3 py-2 text-sm" data-testid="target-book">
+          <span>
+            담을 책: <b>{targetBookName}</b>
+          </span>
+          <button type="button" onClick={() => setTargetBook(null)} className="text-xs text-neutral-500">
+            그만 담기
+          </button>
+        </div>
       )}
       {tab === 'sites' && (
         <SitesTab
@@ -188,7 +206,8 @@ export default function App() {
           </div>
         ) : (
           !modal &&
-          !view && (
+          !view &&
+          !(tab === 'drawer' && openFolder) && (
             <div className="flex justify-end">
               <button
                 type="button"
@@ -249,7 +268,7 @@ export default function App() {
           onSave={(shots) => {
             const id = browse.id
             setBrowse(null)
-            setModal({ k: 'add', imgs: shots.map((x) => x.blob), pageUrls: shots.map((x) => x.pageUrl), imageUrls: shots.map((x) => x.imageUrl), siteId: id })
+            setModal({ k: 'add', imgs: shots.map((x) => x.blob), pageUrls: shots.map((x) => x.pageUrl), imageUrls: shots.map((x) => x.imageUrl), siteId: id, folderId: targetBook ?? undefined })
           }}
         />
       )}
@@ -260,7 +279,7 @@ export default function App() {
           pageUrls={modal.pageUrls}
           imageUrls={modal.imageUrls}
           siteId={modal.siteId}
-          folderId={tab === 'drawer' ? openFolder ?? undefined : undefined}
+          folderId={modal.folderId ?? (tab === 'drawer' ? openFolder ?? undefined : targetBook ?? undefined)}
           sites={sites}
           folders={folders}
           allTags={allTags}
@@ -272,6 +291,11 @@ export default function App() {
             setVisit(null)
             await reload()
             setToast({ text: `캡쳐 ${n}장을 넣었어요` })
+            if (targetBook) {
+              setOpenFolder(targetBook)
+              setTargetBook(null)
+              go('drawer', true)
+            }
           }}
         />
       )}
@@ -311,7 +335,7 @@ export default function App() {
       )}
       {modal?.k === 'folder' && (
         <NameDialog
-          title={modal.folder ? '폴더 고치기' : '새 폴더'}
+          title={modal.folder ? '책 고치기' : '새 책'}
           initial={modal.folder?.name}
           onClose={() => setModal(null)}
           onSave={async (name) => {
@@ -319,6 +343,8 @@ export default function App() {
             await putFolder(f)
             setModal(null)
             await reload()
+            // 새 책은 만들자마자 열어 캡쳐를 담게 한다
+            if (!modal.folder) setOpenFolder(f.id)
           }}
           onRemove={
             modal.folder

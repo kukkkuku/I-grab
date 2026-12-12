@@ -64,7 +64,7 @@ function Cover({ title, items }: { title: string; items: Capture[] }) {
 const FLIP_MS = 520
 
 /** 모은 캡쳐를 책처럼 넘겨 보기: 밀거나 화면 양쪽을 누르면 종이가 넘어간다 */
-export default function BookView({ title, items, onClose }: { title: string; items: Capture[]; onClose: () => void }) {
+export default function BookView({ title, items, onClose, inline }: { title: string; items: Capture[]; onClose?: () => void; inline?: boolean }) {
   // 0 = 표지, 1.. = 캡쳐
   const total = items.length + 1
   const [at, setAt] = useState(0)
@@ -84,7 +84,7 @@ export default function BookView({ title, items, onClose }: { title: string; ite
   }
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && onClose) onClose()
       if (e.key === 'ArrowRight') go('next')
       if (e.key === 'ArrowLeft') go('prev')
     }
@@ -96,8 +96,8 @@ export default function BookView({ title, items, onClose }: { title: string; ite
   const under = flip === 'next' ? at + 1 : at
   const leaf = flip === 'prev' ? at - 1 : at
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#2b2826]" data-testid="book-view">
-      <div className="flex items-center justify-between px-2 text-white" style={{ paddingTop: 'calc(var(--safe-top) + 6px)' }}>
+    <div className={inline ? 'flex h-[72dvh] min-h-[420px] flex-col rounded-3xl bg-[#2b2826]' : 'fixed inset-0 z-40 flex flex-col bg-[#2b2826]'} data-testid="book-view">
+      {!inline && <div className="flex items-center justify-between px-2 text-white" style={{ paddingTop: 'calc(var(--safe-top) + 6px)' }}>
         <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-2.5 active:bg-white/10">
           <X size={24} />
         </button>
@@ -105,7 +105,7 @@ export default function BookView({ title, items, onClose }: { title: string; ite
         <p className="w-11 text-right text-xs tabular-nums text-white/60" data-testid="book-page">
           {at === 0 ? '표지' : `${at}/${items.length}`}
         </p>
-      </div>
+      </div>}
       <div
         className="relative mx-auto my-3 min-h-0 w-full max-w-[560px] flex-1 select-none px-4 touch-pan-y"
         style={{ perspective: '1800px' }}
@@ -140,7 +140,8 @@ export default function BookView({ title, items, onClose }: { title: string; ite
           )}
         </div>
       </div>
-      <div className="flex items-center justify-center gap-6 pb-3 text-white" style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)' }}>
+      <div className="flex items-center justify-center gap-6 pb-3 text-white" style={{ paddingBottom: inline ? 12 : 'calc(var(--safe-bottom) + 12px)' }}>
+        {inline && <span className="w-12 flex-none text-center text-xs tabular-nums text-white/60" data-testid="book-page">{at === 0 ? '표지' : `${at}/${items.length}`}</span>}
         <button type="button" onClick={() => go('prev')} disabled={at === 0} aria-label="앞 쪽" className="rounded-full bg-white/10 p-3 disabled:opacity-30" data-testid="book-prev">
           <ChevronLeft />
         </button>

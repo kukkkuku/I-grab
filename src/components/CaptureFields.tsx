@@ -10,7 +10,7 @@ export interface FieldValues {
   pageUrl: string
 }
 
-/** 캡쳐 정보 입력(사이트 · 폴더 · 태그 · 메모 · 페이지 주소). 새로 넣을 때와 고칠 때 같이 쓴다 */
+/** 캡쳐 정보 입력(책 · 사이트 · 태그 · 메모 · 페이지 주소). 새로 넣을 때와 고칠 때 같이 쓴다 */
 export default function CaptureFields({ v, set, sites, folders, allTags, onNewFolder }: { v: FieldValues; set: (v: FieldValues) => void; sites: Site[]; folders: Folder[]; allTags: string[]; onNewFolder?: (name: string) => Promise<Folder> }) {
   const [tagText, setTagText] = useState('')
   const [newFolder, setNewFolder] = useState<string | null>(null)
@@ -31,21 +31,11 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
   const input = 'w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[15px] outline-none focus:border-clay'
   return (
     <div>
-      <label className={label} htmlFor="f-site">어느 사이트에서?</label>
-      <select id="f-site" value={v.siteId} onChange={(e) => set({ ...v, siteId: e.target.value })} className={input} data-testid="field-site">
-        <option value="">사이트 없음</option>
-        {sites.filter((s) => !s.hidden).map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name} · {s.category}
-          </option>
-        ))}
-      </select>
-
-      <label className={label} htmlFor="f-folder">폴더</label>
+      <label className={label} htmlFor="f-folder">어느 책에 담을까요?</label>
       {newFolder === null ? (
         <div className="flex gap-2">
           <select id="f-folder" value={v.folderId} onChange={(e) => set({ ...v, folderId: e.target.value })} className={input} data-testid="field-folder">
-            <option value="">폴더에 넣지 않음</option>
+            <option value="">책에 넣지 않음</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -54,7 +44,7 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
           </select>
           {onNewFolder && (
             <button type="button" onClick={() => setNewFolder('')} className="flex-none rounded-xl border border-neutral-300 bg-white px-3 text-sm font-semibold" data-testid="field-new-folder">
-              + 새 폴더
+              + 새 책
             </button>
           )}
         </div>
@@ -70,7 +60,7 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
                 void makeFolder()
               }
             }}
-            placeholder="새 폴더 이름"
+            placeholder="새 책 이름"
             className={input}
             data-testid="field-new-folder-name"
           />
@@ -82,6 +72,16 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
           </button>
         </div>
       )}
+
+      <label className={label} htmlFor="f-site">어느 사이트에서?</label>
+      <select id="f-site" value={v.siteId} onChange={(e) => set({ ...v, siteId: e.target.value })} className={input} data-testid="field-site">
+        <option value="">사이트 없음</option>
+        {sites.filter((s) => !s.hidden).map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name} · {s.category}
+          </option>
+        ))}
+      </select>
 
       <label className={label} htmlFor="f-tags">태그</label>
       {v.tags.length > 0 && (
