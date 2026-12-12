@@ -99,10 +99,14 @@ window.addEventListener('message',function(e){
   var BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   var fetchSome=function(u){if(/^data:|^blob:/.test(u))return Promise.resolve(false);if(/^https:\\/\\/fonts\\.gstatic\\.com\\//.test(u))return Promise.resolve(false);if(far[u]&&!need[u])return Promise.resolve(BLANK);return viaProxy(u)};
   var opt={progress:function(a,b){send({k:'progress',id:d.id,a:a,b:b})},width:W,height:H,scale:sc,backgroundColor:getComputedStyle(document.body).backgroundColor||'#fff',fetchFn:fetchSome,fetch:{requestInit:{cache:'force-cache'}},timeout:20000};
-  M.domToCanvas(de,opt).then(function(c){
+  // 찍을 칸 안의 그림은 미리 받아 그 자리에 넣어 둔다(캡쳐 도구가 다른 사이트 그림을 직접 못 받는 경우가 있어서)
+  var swapped=[],imgs=[].slice.call(document.images).filter(function(im){var rc=im.getBoundingClientRect(),tt=rc.top+sy;return rc.height&&!(tt+rc.height<top0||tt>bot0)&&!/^data:/.test(im.currentSrc||im.src)});
+  function restore(){swapped.forEach(function(x){if(x.src!==null)x.el.setAttribute("src",x.src);if(x.set!==null)x.el.setAttribute('srcset',x.set)})}
+  Promise.all(imgs.map(function(im){var u=im.currentSrc||im.src;return viaProxy(u).then(function(data){if(!data)return;swapped.push({el:im,src:im.getAttribute('src'),set:im.getAttribute('srcset')});im.removeAttribute('srcset');im.src=data;return im.decode?im.decode().catch(function(){}):null})})).then(function(){
+    return M.domToCanvas(de,opt)}).then(function(c){restore();
     if(cut.x||cut.y||cut.w!==W||cut.h!==H){var o=document.createElement('canvas');o.width=Math.round(cut.w*sc);o.height=Math.round(cut.h*sc);o.getContext('2d').drawImage(c,Math.round(cut.x*sc),Math.round(cut.y*sc),o.width,o.height,0,0,o.width,o.height);c=o}
     send({k:'shot',id:d.id,url:c.toDataURL('image/jpeg',0.9),w:c.width,h:c.height});
-  }).catch(function(er){send({k:'shot-err',id:d.id,msg:String(er&&er.message||er)})});
+  }).catch(function(er){restore();send({k:'shot-err',id:d.id,msg:String(er&&er.message||er)})});
 });
 send({k:'ready',title:document.title||''});
 })();`
