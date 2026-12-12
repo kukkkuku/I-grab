@@ -72,7 +72,9 @@ function toData(b){return new Promise(function(r,j){var f=new FileReader();f.onl
 function viaProxy(u){
   if(/^data:|^blob:/.test(u))return Promise.resolve(false);
   if(/^https:\\/\\/fonts\\.gstatic\\.com\\//.test(u))return Promise.resolve(false);
-  return fetch('https://wsrv.nl/?url='+encodeURIComponent(u)).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(toData).catch(function(){return false});
+  function get(x){return fetch(x).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){if(!b.size||!/^image\\//.test(b.type))throw 0;return toData(b)})}
+  // 그림 변환 서비스 → 안 되면 그 사이트에서 바로(허락하는 사이트만)
+  return get('https://wsrv.nl/?url='+encodeURIComponent(u)).catch(function(){return get(u)}).catch(function(){return false});
 }
 window.addEventListener('message',function(e){
   var d=e.data;if(!d||d.t!==T)return;
@@ -229,7 +231,7 @@ export function siteDoc(html: string, pageUrl: string): string {
   const csp = doc.createElement('meta')
   csp.setAttribute('http-equiv', 'Content-Security-Policy')
   // 사이트 코드는 막고(스크립트는 우리 코드만), 그림 · 글꼴 · 스타일은 받게. 연결은 그림 변환 서비스와 Google 글꼴만
-  csp.setAttribute('content', "default-src 'none'; img-src https: http: data: blob:; style-src https: 'unsafe-inline'; font-src https: data:; connect-src https://wsrv.nl https://fonts.gstatic.com https://fonts.googleapis.com; script-src 'unsafe-inline'; frame-src 'none'")
+  csp.setAttribute('content', "default-src 'none'; img-src https: http: data: blob:; style-src https: 'unsafe-inline'; font-src https: data:; connect-src https:; script-src 'unsafe-inline'; frame-src 'none'")
   head.prepend(csp)
   const meta = doc.createElement('meta')
   meta.setAttribute('name', 'viewport')
