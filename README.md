@@ -65,3 +65,11 @@ npm run dev        # http://localhost:5173
 npm run build      # dist/
 ```
 구성: Vite + React + TypeScript + Tailwind, idb(IndexedDB), vite-plugin-pwa. 폴더 캐릭터 · 붙여넣기 · 사진 준비 코드는 eReader에서 가져옴.
+
+## 아이폰 앱 (ios/)
+웹앱은 다른 사이트를 진짜 브라우저처럼 띄우거나 찍을 수 없어서, 같은 기능을 아이폰 앱(SwiftUI)으로도 만든다. 앱 안 브라우저가 Safari와 같은 엔진(WKWebView)이라 사이트 코드 · 로그인 · 링크가 그대로 동작한다.
+- 캡쳐: **그림 고르기**(그림 원본을 바로 받음) · **영역 드래그**(고른 칸만 찍음) · **보이는 화면** · **페이지 전체**(PDF로 뽑아 한 장 그림으로)
+- 스크랩북: 폴더 › 스크랩북 › 캡쳐, 표지/리스트 보기, 넘겨보기(종이 넘기기)/카드, 끌어 넣기, 합치기, 담을 스크랩북 고르기(안 고르면 사이트 이름으로 새로)
+- 저장: 기기 안(SwiftData). 웹앱 자료는 따로다
+- 여는 법: Xcode → Clone… → `https://github.com/kukkkuku/I-grab` → `ios/IGrab.xcodeproj` 열기 → Signing & Capabilities에서 Team(Personal Team) 고르기 → 아이폰 연결 후 ▶︎
+- 무료 애플 계정으로 설치하면 7일 뒤 다시 ▶︎ 로 설치해야 한다

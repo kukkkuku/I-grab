@@ -1,0 +1,244 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import UIKit
+
+/// 스크랩북 한 권: 넘겨보기(종이 넘기기) / 카드
+struct ScrapbookView: View {
+    @Bindable var book: Scrapbook
+    @Environment(AppState.self) private var state
+    @AppStorage("bookMode") private var mode = "flip"
+    @State private var addingPhotos = false
+
+    var body: some View {
+        let items = book.sortedCaptures
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("보기", selection: $mode) {
+                    Label("넘겨보기", systemImage: "book").tag("flip")
+                    Label("카드", systemImage: "square.grid.2x2").tag("cards")
+                }
+                .pickerStyle(.segmented)
+                HStack(spacing: 8) {
+                    Button {
+                        state.targetBook = book
+                        state.tab = 1
+                    } label: {
+                        Label("사이트에서 담기", systemImage: "globe").font(.subheadline.weight(.bold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .foregroundStyle(.white).background(RoundedRectangle(cornerRadius: 12).fill(Theme.ink))
+                    }
+                    Button { addingPhotos = true } label: {
+                        Label("사진 · 붙여넣기", systemImage: "photo.badge.plus").font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.4)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if items.isEmpty {
+                    VStack(spacing: 10) {
+                        BookCover(book: book).frame(width: 110)
+                        Text("아직 빈 스크랩북이에요. 위 버튼으로 캡쳐를 담아 보세요.").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 30)
+                } else if mode == "flip" {
+                    BookPager(title: book.name, captures: items)
+                        .frame(height: 560)
+                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                } else {
+                    CaptureGrid(captures: items)
+                }
+            }
+            .padding(16)
+        }
+        .background(Theme.bg)
+        .navigationTitle(book.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $addingPhotos) { AddPhotosSheet(book: book) }
+    }
+}
+
+// MARK: - 책처럼 넘겨 보기(UIPageViewController의 종이 넘기기)
+
+struct BookPager: UIViewControllerRepresentable {
+    let title: String
+    let captures: [Capture]
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIPageViewController {
+        let pvc = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal, options: [.spineLocation: NSNumber(value: UIPageViewController.SpineLocation.min.rawValue)])
+        pvc.dataSource = context.coordinator
+        pvc.view.backgroundColor = UIColor(red: 0.17, green: 0.16, blue: 0.15, alpha: 1)
+        pvc.setViewControllers([context.coordinator.page(0)], direction: .forward, animated: false)
+        return pvc
+    }
+
+    func updateUIViewController(_ pvc: UIPageViewController, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIPageViewControllerDataSource {
+        var parent: BookPager
+        init(_ p: BookPager) { parent = p }
+
+        /// 0 = 표지, 1... = 캡쳐
+        func page(_ i: Int) -> UIViewController {
+            let view: AnyView
+            if i == 0 {
+                view = AnyView(BookCoverPage(title: parent.title, captures: parent.captures))
+            } else {
+                view = AnyView(BookPage(capture: parent.captures[i - 1], number: i, total: parent.captures.count))
+            }
+            let vc = UIHostingController(rootView: view)
+            vc.view.tag = i
+            vc.view.backgroundColor = UIColor(red: 0.984, green: 0.973, blue: 0.949, alpha: 1)
+            return vc
+        }
+
+        func pageViewController(_ pvc: UIPageViewController, viewControllerBefore vc: UIViewController) -> UIViewController? {
+            let i = vc.view.tag
+            return i > 0 ? page(i - 1) : nil
+        }
+
+        func pageViewController(_ pvc: UIPageViewController, viewControllerAfter vc: UIViewController) -> UIViewController? {
+            let i = vc.view.tag
+            return i < parent.captures.count ? page(i + 1) : nil
+        }
+    }
+}
+
+struct BookCoverPage: View {
+    let title: String
+    let captures: [Capture]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(captures.prefix(4), id: \.uid) { c in
+                    Color.gray.opacity(0.2).aspectRatio(3.0 / 4.0, contentMode: .fit)
+                        .overlay(alignment: .top) {
+                            if let img = c.thumbImage { Image(uiImage: img).resizable().scaledToFill() }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+            }
+            Spacer()
+            Text("I-grab 레퍼런스").font(.subheadline.weight(.semibold)).foregroundStyle(Color.orange)
+            Text(title).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+            Text("\(captures.count)장").font(.subheadline).foregroundStyle(.white.opacity(0.6))
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.ink)
+    }
+}
+
+struct BookPage: View {
+    let capture: Capture
+    let number: Int
+    let total: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let img = capture.fullImage ?? capture.thumbImage {
+                Image(uiImage: img).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(capture.siteName ?? "사이트 없음").font(.subheadline.weight(.bold))
+                    if !capture.memo.isEmpty { Text(capture.memo).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    if !capture.tags.isEmpty { Text(capture.tags.map { "#\($0)" }.joined(separator: " ")).font(.caption).foregroundStyle(Theme.clay) }
+                    if let u = capture.pageURL { Text(u.replacingOccurrences(of: "https://", with: "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer()
+                Text("\(number) / \(total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(red: 0.984, green: 0.973, blue: 0.949))
+    }
+}
+
+// MARK: - 사진 · 붙여넣기로 넣기
+
+struct AddPhotosSheet: View {
+    let book: Scrapbook?
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppState.self) private var state
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var images: [UIImage] = []
+    @State private var message = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                if images.isEmpty {
+                    Text("Safari에서 캡쳐한 화면이나 복사한 그림을 넣어요.").font(.subheadline).foregroundStyle(.secondary).padding(.top, 20)
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(images.indices, id: \.self) { i in
+                                Image(uiImage: images[i]).resizable().scaledToFill().frame(width: 100, height: 140).clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                }
+                HStack {
+                    Button {
+                        let got = UIPasteboard.general.images ?? []
+                        if got.isEmpty { message = "복사한 그림이 없어요." } else { images += got; message = "" }
+                    } label: { Label("붙여넣기", systemImage: "doc.on.clipboard").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered)
+                    PhotosPicker(selection: $picks, maxSelectionCount: 30, matching: .images) {
+                        Label("사진 고르기", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.horizontal)
+                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.red) }
+                Spacer()
+            }
+            .navigationTitle(book.map { "「\($0.name)」에 넣기" } ?? "캡쳐 넣기")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("\(images.count)장 저장") { save() }.disabled(images.isEmpty)
+                }
+            }
+            .onChange(of: picks) { _, items in
+                Task {
+                    for it in items {
+                        if let d = try? await it.loadTransferable(type: Data.self), let img = UIImage(data: d) { images.append(img) }
+                    }
+                    picks = []
+                }
+            }
+        }
+    }
+
+    private func save() {
+        var target = book
+        if target == nil {
+            let all = (try? context.fetch(FetchDescriptor<Scrapbook>())) ?? []
+            let b = Scrapbook(name: Naming.unique(Naming.dateBookName(), taken: all.map(\.name)))
+            context.insert(b)
+            target = b
+        }
+        let base = Date()
+        for (i, img) in images.enumerated() {
+            let c = Capture(image: img, siteName: nil, siteURL: nil, pageURL: nil, imageURL: nil, scrapbook: target)
+            c.createdAt = base.addingTimeInterval(-Double(i) * 0.001)
+            context.insert(c)
+        }
+        state.show("\(images.count)장을 넣었어요")
+        dismiss()
+    }
+}
