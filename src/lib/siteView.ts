@@ -96,6 +96,18 @@ function abs(v: string | null, base: string): string | null {
   }
 }
 
+function unblurWix(u: string): string {
+  return u.replace(/\/v1\/fill\/([^/]+)\//, (_m, p: string) => {
+    const k = 4
+    const q = p
+      .split(',')
+      .filter((x) => !/^blur_\d+$/.test(x))
+      .map((x) => (/^[wh]_\d+$/.test(x) ? `${x[0]}_${Math.min(2400, Number(x.slice(2)) * k)}` : x))
+      .join(',')
+    return `/v1/fill/${q}/`
+  })
+}
+
 /** React 스트리밍으로 그린 사이트(Next.js 등): 내용이 <div hidden id="S:0">에 담겨 있고, 사이트 스크립트($RC)가
  *  그것을 자리(<template id="B:0">)로 옮긴다. 스크립트를 빼면 화면이 비므로 그 일을 여기서 대신 한다. */
 function revealStreamed(doc: Document) {
@@ -135,6 +147,15 @@ function revealStreamed(doc: Document) {
 export function siteDoc(html: string, pageUrl: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   revealStreamed(doc)
+  // 스크립트가 없을 때 쓰라고 둔 내용(<noscript>)은 우리 화면에 맞으므로 꺼내 쓴다
+  doc.querySelectorAll('noscript').forEach((n) => {
+    const tmp = doc.createElement('template')
+    tmp.innerHTML = n.textContent || n.innerHTML
+    n.replaceWith(tmp.content)
+  })
+  // 스크립트로 나중에 붙이던 스타일(preload → stylesheet, media=print → all)을 바로 붙인다
+  doc.querySelectorAll('link[rel=preload][as=style]').forEach((l) => l.setAttribute('rel', 'stylesheet'))
+  doc.querySelectorAll('link[rel=stylesheet][media=print][onload]').forEach((l) => l.setAttribute('media', 'all'))
   doc.querySelectorAll(DROP).forEach((n) => n.remove())
   doc.querySelectorAll('*').forEach((el) => {
     for (const at of [...el.attributes]) {
@@ -162,6 +183,9 @@ export function siteDoc(html: string, pageUrl: string): string {
       if (ls && !el.getAttribute('srcset')) el.setAttribute('srcset', ls)
       el.removeAttribute('loading')
       el.setAttribute('referrerpolicy', 'no-referrer')
+      // Wix: 처음엔 흐린 작은 그림을 두고 스크립트가 선명한 그림으로 바꾼다 → 선명하고 큰 그림 주소로
+      const ws = el.getAttribute('src') || ''
+      if (/wixstatic\.com\/media\//.test(ws) && /\/v1\/fill\//.test(ws)) el.setAttribute('src', unblurWix(ws))
     }
     if (el.tagName === 'A') {
       const h = abs(el.getAttribute('href'), pageUrl)

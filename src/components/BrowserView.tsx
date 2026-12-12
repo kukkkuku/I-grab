@@ -224,7 +224,8 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
             referrerPolicy="no-referrer"
             data-testid="browser-frame"
             className="absolute left-0 top-0 origin-top-left border-0 bg-white"
-            style={{ width: pc ? PC_W : '100%', height: pc ? areaSize.h / scale : '100%', transform: pc ? `scale(${scale})` : undefined }}
+            // 아이폰 Safari는 iframe을 안 내용 폭만큼 넓혀 버린다(데스크톱 화면으로 그려짐). width 1px + min-width 100%로 화면 폭에 묶는다
+            style={pc ? { width: PC_W, minWidth: PC_W, height: areaSize.h / scale, transform: `scale(${scale})` } : { width: 1, minWidth: '100%', height: '100%' }}
           />
         )}
         {mode === 'region' && st.k === 'ok' && (
