@@ -1,4 +1,4 @@
-# 레퍼런스 서랍
+# I-grab (레퍼런스 서랍)
 
 디자인 레퍼런스 사이트를 모아 두고, 들어가서 둘러보다 찍은 캡쳐를 **사이트 · 폴더 · 태그별로 모아 보는** 아이폰용 앱(PWA)입니다.
 eReader(영어 서재) · 독서 아틀라스와 같은 구조: **서랍(폴더 캐릭터 + 카드) → 캡쳐 넣기 → 보관**. 혼자 쓰는 용도 · 비용 0원(서버 없음, 모든 저장은 기기 안).
@@ -47,7 +47,7 @@ eReader(영어 서재) · 독서 아틀라스와 같은 구조: **서랍(폴더 
 - 사이트 그림(파비콘)은 외부에서 받지 않고 이니셜 배지로 보여 준다
 
 ## 배포 (GitHub Pages)
-eReader와 같은 방식. 푸시하면 `.github/workflows/deploy.yml`이 빌드해서 Pages로 올린다. 저장소 **Settings → Pages → Source: GitHub Actions** 를 한 번만 바꿔 두기.
+eReader와 같은 방식. 푸시하면 `.github/workflows/deploy.yml`이 빌드해서 Pages로 올린다. 저장소 **Settings → Pages → Source: GitHub Actions** 를 한 번만 바꿔 두기. 주소: https://kukkkuku.github.io/I-grab/
 
 ## 개발
 ```bash

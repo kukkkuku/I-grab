@@ -21,8 +21,8 @@ export default defineConfig({
             registerType: 'autoUpdate',
             includeAssets: ['icon.svg', 'apple-touch-icon.png'],
             manifest: {
-              name: '레퍼런스 서랍',
-              short_name: '레퍼런스',
+              name: 'I-grab',
+              short_name: 'I-grab',
               description: '디자인 레퍼런스 사이트를 다니며 캡쳐를 모으는 앱',
               lang: 'ko',
               start_url: './',

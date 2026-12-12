@@ -14,7 +14,7 @@ export default function SettingsDialog({ onClose, onChanged }: { onClose: () => 
 
   const backup = async () => {
     const b = await exportAll()
-    const name = `레퍼런스 서랍 백업 ${fmtDate(Date.now())}.json`
+    const name = `I-grab 백업 ${fmtDate(Date.now())}.json`
     const f = new File([b], name, { type: 'application/json' })
     if (navigator.canShare?.({ files: [f] })) {
       try {
