@@ -104,7 +104,7 @@ window.addEventListener('message',function(e){
   // 찍을 칸 안의 그림은 미리 받아 그 자리에 넣어 둔다(캡쳐 도구가 다른 사이트 그림을 직접 못 받는 경우가 있어서)
   var swapped=[],imgs=[].slice.call(document.images).filter(function(im){var rc=im.getBoundingClientRect(),tt=rc.top+sy;return rc.height&&!(tt+rc.height<top0||tt>bot0)&&!/^data:/.test(im.currentSrc||im.src)});
   function restore(){swapped.forEach(function(x){if(x.src!==null)x.el.setAttribute("src",x.src);if(x.set!==null)x.el.setAttribute('srcset',x.set)})}
-  Promise.all(imgs.map(function(im){var u=im.currentSrc||im.src;return viaProxy(u).then(function(data){if(!data)return;swapped.push({el:im,src:im.getAttribute('src'),set:im.getAttribute('srcset')});im.removeAttribute('srcset');im.src=data;return im.decode?im.decode().catch(function(){}):null})})).then(function(){
+  Promise.all(imgs.map(function(im){var u=im.currentSrc||im.src;return viaProxy(u).then(function(data){if(!data)return;swapped.push({el:im,src:im.getAttribute('src'),set:im.getAttribute('srcset')});im.removeAttribute('srcset');im.src=data;return im.decode?im.decode().catch(function(){}):null})}).map(function(pr){return Promise.race([pr,new Promise(function(r){setTimeout(r,8000)})])})).then(function(){
     return M.domToCanvas(de,opt)}).then(function(c){restore();
     if(cut.x||cut.y||cut.w!==W||cut.h!==H){var o=document.createElement('canvas');o.width=Math.round(cut.w*sc);o.height=Math.round(cut.h*sc);o.getContext('2d').drawImage(c,Math.round(cut.x*sc),Math.round(cut.y*sc),o.width,o.height,0,0,o.width,o.height);c=o}
     send({k:'shot',id:d.id,url:c.toDataURL('image/jpeg',0.9),w:c.width,h:c.height});

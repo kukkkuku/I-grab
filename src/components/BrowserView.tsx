@@ -146,9 +146,9 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
       if (pending.current?.id === id) {
         pending.current = null
         setBusy('')
-        setNote({ text: '캡쳐가 너무 오래 걸려요. 「영역」이나 「화면」으로 다시 해 보세요.', err: true })
+        setNote({ text: '캡쳐가 너무 오래 걸려요. 「영역 드래그」로 작게 골라 다시 해 보세요.', err: true })
       }
-    }, 40000)
+    }, 70000)
   }
 
   const captureRef = useRef(capture)
