@@ -90,14 +90,14 @@ window.addEventListener('message',function(e){
   var H=Math.min(de.scrollHeight,cut.y+cut.h);cut.h=Math.max(1,Math.min(cut.h,H-cut.y));
   var top0=cut.y-60,bot0=cut.y+cut.h+60;
   // 찍을 칸과 겹치는 그림만 받고(나머지는 빈 그림으로 대신), 자리 배치는 그대로 둬서 빨리 찍는다
-  var need={};
+  var need={},far={};
   var cand=document.querySelectorAll('img,[style*="background"],div,section,figure,a,span,li');
   for(var q=0;q<cand.length&&q<8000;q++){var el=cand[q],rc=el.getBoundingClientRect(),tt=rc.top+sy;
-    if(!rc.height||tt+rc.height<top0||tt>bot0)continue;
-    if(el.tagName==='IMG'){if(el.currentSrc)need[el.currentSrc]=1;if(el.src)need[el.src]=1}
-    else{var bu=bgUrl(el);if(bu)need[new URL(bu,document.baseURI).href]=1}}
+    var out=!rc.height||tt+rc.height<top0||tt>bot0,bag=out?far:need;
+    if(el.tagName==='IMG'){if(el.currentSrc)bag[el.currentSrc]=1;if(el.src)bag[el.src]=1}
+    else if(!out){var bu=bgUrl(el);if(bu)need[new URL(bu,document.baseURI).href]=1}}
   var BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-  var fetchSome=function(u){if(/^data:|^blob:/.test(u))return Promise.resolve(false);if(/^https:\\/\\/fonts\\.gstatic\\.com\\//.test(u))return Promise.resolve(false);if(!need[u])return Promise.resolve(BLANK);return viaProxy(u)};
+  var fetchSome=function(u){if(/^data:|^blob:/.test(u))return Promise.resolve(false);if(/^https:\\/\\/fonts\\.gstatic\\.com\\//.test(u))return Promise.resolve(false);if(far[u]&&!need[u])return Promise.resolve(BLANK);return viaProxy(u)};
   var opt={progress:function(a,b){send({k:'progress',id:d.id,a:a,b:b})},width:W,height:H,scale:sc,backgroundColor:getComputedStyle(document.body).backgroundColor||'#fff',fetchFn:fetchSome,fetch:{requestInit:{cache:'force-cache'}},timeout:20000};
   M.domToCanvas(de,opt).then(function(c){
     if(cut.x||cut.y||cut.w!==W||cut.h!==H){var o=document.createElement('canvas');o.width=Math.round(cut.w*sc);o.height=Math.round(cut.h*sc);o.getContext('2d').drawImage(c,Math.round(cut.x*sc),Math.round(cut.y*sc),o.width,o.height,0,0,o.width,o.height);c=o}
@@ -171,7 +171,7 @@ export function siteDoc(html: string, pageUrl: string): string {
   // 스크립트가 없을 때 쓰라고 둔 내용(<noscript>)은 우리 화면에 맞으므로 꺼내 쓴다
   doc.querySelectorAll('noscript').forEach((n) => {
     const tmp = doc.createElement('template')
-    tmp.innerHTML = n.textContent || n.innerHTML
+    tmp.innerHTML = n.innerHTML
     n.replaceWith(tmp.content)
   })
   // 스크립트로 나중에 붙이던 스타일(preload → stylesheet, media=print → all)을 바로 붙인다
