@@ -27,7 +27,15 @@ function findImage(x,y){
     if(el.tagName==='svg'||el.tagName==='SVG')continue;
     var u=bgUrl(el);if(u&&!/^data:image\\/svg/.test(u))return {el:el,src:new URL(u,document.baseURI).href};
   }
-  return null;
+  // 누를 수 없게 막힌 그림(pointer-events:none)은 위 목록에 안 나오므로, 그 자리를 덮는 그림 중 가장 작은 것을 찾는다
+  var best=null,area=1e12,all=document.querySelectorAll('img,picture,[style*="background"],div,figure,span,a');
+  for(var j=0;j<all.length&&j<6000;j++){var e2=all[j],r=e2.getBoundingClientRect();
+    if(r.width<8||r.height<8||x<r.left||x>r.right||y<r.top||y>r.bottom)continue;
+    var s2=e2.tagName==='IMG'?(e2.currentSrc||e2.src):bgUrl(e2);
+    if(!s2||/^data:image\\/svg/.test(s2))continue;
+    if(r.width*r.height<area){area=r.width*r.height;best={el:e2,src:new URL(s2,document.baseURI).href}}
+  }
+  return best;
 }
 var flash=document.createElement('div');flash.style.cssText='position:absolute;pointer-events:none;z-index:2147483647;outline:4px solid #c4532f;outline-offset:-2px;background:rgba(196,83,47,.18);border-radius:4px;display:none';
 document.documentElement.appendChild(flash);
