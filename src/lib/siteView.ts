@@ -81,9 +81,45 @@ function abs(v: string | null, base: string): string | null {
   }
 }
 
+/** React 스트리밍으로 그린 사이트(Next.js 등): 내용이 <div hidden id="S:0">에 담겨 있고, 사이트 스크립트($RC)가
+ *  그것을 자리(<template id="B:0">)로 옮긴다. 스크립트를 빼면 화면이 비므로 그 일을 여기서 대신 한다. */
+function revealStreamed(doc: Document) {
+  const pairs: [string, string][] = []
+  doc.querySelectorAll('script').forEach((sc) => {
+    const re = /\$R[CX]?\(\s*"([^"]+)"\s*,\s*"([^"]+)"/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(sc.textContent || ''))) pairs.push([m[1], m[2]])
+  })
+  // 짝을 못 찾으면 같은 번호끼리(B:3 ↔ S:3)
+  doc.querySelectorAll('div[hidden][id^="S:"]').forEach((d) => {
+    if (!pairs.some((p) => p[1] === d.id)) pairs.push(['B:' + d.id.slice(2), d.id])
+  })
+  for (const [b, sid] of pairs) {
+    const src = doc.getElementById(sid)
+    const ph = doc.getElementById(b)
+    if (!src || !ph) continue
+    // 자리 표시 뒤의 임시 화면(로딩 뼈대)을 「/$」 주석까지 지운다
+    const parent = ph.parentNode
+    if (!parent) continue
+    let n: ChildNode | null = ph.nextSibling
+    while (n && !(n.nodeType === 8 && (n as Comment).data === '/$')) {
+      const next: ChildNode | null = n.nextSibling
+      n.remove()
+      n = next
+    }
+    const frag = doc.createDocumentFragment()
+    while (src.firstChild) frag.appendChild(src.firstChild)
+    parent.replaceChild(frag, ph)
+    src.remove()
+  }
+  // 아직 남은 스트리밍 덩어리는 그냥 보이게
+  doc.querySelectorAll('div[hidden][id^="S:"]').forEach((d) => d.removeAttribute('hidden'))
+}
+
 /** 받은 HTML을 걸러 iframe srcdoc으로 쓸 문서로 만든다 */
 export function siteDoc(html: string, pageUrl: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
+  revealStreamed(doc)
   doc.querySelectorAll(DROP).forEach((n) => n.remove())
   doc.querySelectorAll('*').forEach((el) => {
     for (const at of [...el.attributes]) {
