@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import CaptureGrid from './CaptureGrid'
+import { BookBtn } from './DrawerTab'
 import type { Capture } from '../lib/types'
 
 /** 전체 모아보기: 사이트 · 태그 · 글자로 걸러 보기 */
-export default function AllTab({ captures, siteFilter, setSiteFilter, onOpen }: { captures: Capture[]; siteFilter: string; setSiteFilter: (s: string) => void; onOpen: (list: Capture[], i: number) => void }) {
+export default function AllTab({ captures, siteFilter, setSiteFilter, onOpen, onBook }: { captures: Capture[]; siteFilter: string; setSiteFilter: (s: string) => void; onOpen: (list: Capture[], i: number) => void; onBook: (title: string, list: Capture[]) => void }) {
   const [tag, setTag] = useState('')
   const [q, setQ] = useState('')
   const sites = [...new Map(captures.filter((c) => c.siteName).map((c) => [c.siteName!, c.siteName!])).values()]
@@ -40,6 +41,12 @@ export default function AllTab({ captures, siteFilter, setSiteFilter, onOpen }: 
               #{t}
             </button>
           ))}
+        </div>
+      )}
+      {list.length > 0 && (
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-sm font-bold text-neutral-500">{list.length}장</p>
+          <BookBtn onClick={() => onBook([siteFilter, tag && `#${tag}`, ql && `「${q.trim()}」`].filter(Boolean).join(' · ') || '모든 캡쳐', list)} />
         </div>
       )}
       {list.length ? (

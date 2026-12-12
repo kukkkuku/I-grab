@@ -7,10 +7,12 @@ import shotLib from 'modern-screenshot/dist/index.js?raw'
 
 export const MSG = 'dr-site'
 
-// 캡쳐 도구는 기본 스타일을 재려고 안에 작은 iframe을 만드는데, 샌드박스(출처 없음) 안에서는 그 iframe을 열 수 없다.
-// 그 단계를 건너뛰게 고친다(기본값 비교 없이 모든 스타일을 그대로 담아 조금 무거워질 뿐 그림은 같다).
-const LIB_FRAME = 'const c=vt(r),u=c==null?void 0:c.contentWindow;'
-const LIB = shotLib.includes(LIB_FRAME) ? shotLib.replace(LIB_FRAME, 'const c=null,u=null;') : shotLib
+// 캡쳐 도구는 「아무 꾸밈 없는 기본 스타일」을 재려고 작은 iframe을 만드는데, 샌드박스(출처 없음) 안에서는 그 iframe을 열 수 없다.
+// 대신 우리가 만든 그림자 칸(shadow DOM, 사이트 스타일이 닿지 않음)에서 재도록 바꾼다. 기본값과 같은 스타일을 빼야
+// 그림이 가벼워져 아이폰에서도 빨리 찍힌다.
+const LIB_FRAME = 'const c=vt(r),u=c==null?void 0:c.contentWindow;if(!u)return new Map;const l=u==null?void 0:u.document;'
+const LIB_FIX = 'const u=window.__drDefWin&&window.__drDefWin();if(!u)return new Map;const l=u.document;'
+const LIB = shotLib.includes(LIB_FRAME) ? shotLib.replace(LIB_FRAME, LIB_FIX) : shotLib
 
 const DROP = 'script,noscript,iframe,frame,frameset,object,embed,applet,form,input,button,select,textarea,dialog,base,meta[http-equiv],link[rel=preload],link[rel=modulepreload],link[rel=prefetch],link[rel=prerender],video,audio,template'
 
@@ -57,6 +59,15 @@ document.addEventListener('click',function(e){
   }
   var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;e.preventDefault();e.stopPropagation();send({k:'link',href:a.href})
 },true);
+var defWin=null;
+window.__drDefWin=function(){
+  if(defWin)return defWin;
+  var host=document.createElement('div');host.style.cssText='all:initial;position:absolute;left:-99999px;top:0;width:800px;';
+  document.documentElement.appendChild(host);
+  var root=host.attachShadow({mode:'open'}),box=document.createElement('div');box.style.cssText='all:initial;display:block;';root.appendChild(box);
+  defWin={document:{createElement:function(n){return document.createElement(n)},createElementNS:function(a,n){return document.createElementNS(a,n)},body:box},getComputedStyle:function(el,p){return getComputedStyle(el,p)}};
+  return defWin;
+};
 function toData(b){return new Promise(function(r,j){var f=new FileReader();f.onload=function(){r(f.result)};f.onerror=j;f.readAsDataURL(b)})}
 function viaProxy(u){
   if(/^data:|^blob:/.test(u))return Promise.resolve(false);
@@ -77,7 +88,17 @@ window.addEventListener('message',function(e){
   else cut={x:0,y:sy,w:W,h:innerHeight};
   // 맨 위부터 자를 칸 아래 끝까지 그린 뒤 잘라 낸다
   var H=Math.min(de.scrollHeight,cut.y+cut.h);cut.h=Math.max(1,Math.min(cut.h,H-cut.y));
-  var opt={width:W,height:H,scale:sc,backgroundColor:getComputedStyle(document.body).backgroundColor||'#fff',fetchFn:viaProxy,fetch:{requestInit:{cache:'force-cache'}},timeout:20000};
+  var top0=cut.y-60,bot0=cut.y+cut.h+60;
+  // 찍을 칸과 겹치는 그림만 받고(나머지는 빈 그림으로 대신), 자리 배치는 그대로 둬서 빨리 찍는다
+  var need={};
+  var cand=document.querySelectorAll('img,[style*="background"],div,section,figure,a,span,li');
+  for(var q=0;q<cand.length&&q<8000;q++){var el=cand[q],rc=el.getBoundingClientRect(),tt=rc.top+sy;
+    if(!rc.height||tt+rc.height<top0||tt>bot0)continue;
+    if(el.tagName==='IMG'){if(el.currentSrc)need[el.currentSrc]=1;if(el.src)need[el.src]=1}
+    else{var bu=bgUrl(el);if(bu)need[new URL(bu,document.baseURI).href]=1}}
+  var BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  var fetchSome=function(u){if(/^data:|^blob:/.test(u))return Promise.resolve(false);if(/^https:\\/\\/fonts\\.gstatic\\.com\\//.test(u))return Promise.resolve(false);if(!need[u])return Promise.resolve(BLANK);return viaProxy(u)};
+  var opt={progress:function(a,b){send({k:'progress',id:d.id,a:a,b:b})},width:W,height:H,scale:sc,backgroundColor:getComputedStyle(document.body).backgroundColor||'#fff',fetchFn:fetchSome,fetch:{requestInit:{cache:'force-cache'}},timeout:20000};
   M.domToCanvas(de,opt).then(function(c){
     if(cut.x||cut.y||cut.w!==W||cut.h!==H){var o=document.createElement('canvas');o.width=Math.round(cut.w*sc);o.height=Math.round(cut.h*sc);o.getContext('2d').drawImage(c,Math.round(cut.x*sc),Math.round(cut.y*sc),o.width,o.height,0,0,o.width,o.height);c=o}
     send({k:'shot',id:d.id,url:c.toDataURL('image/jpeg',0.9),w:c.width,h:c.height});

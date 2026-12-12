@@ -1,18 +1,18 @@
 import type { Capture } from '../lib/types'
 
-/** 캡쳐 모음(높이가 다른 그림을 단으로 쌓기) */
+/** 캡쳐 모음: 같은 크기 카드(3:4)로 썸네일을 늘어놓는다 */
 export default function CaptureGrid({ items, onOpen, showSite = true }: { items: Capture[]; onOpen: (i: number) => void; showSite?: boolean }) {
   return (
-    <div className="masonry" data-testid="capture-grid">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" data-testid="capture-grid">
       {items.map((c, i) => (
-        <button key={c.id} type="button" onClick={() => onOpen(i)} className="block w-full overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-black/5" data-testid="capture-thumb">
-          <img src={c.thumb} alt={c.memo || c.siteName || '캡쳐'} className="block w-full" style={{ aspectRatio: `${c.w} / ${c.h}` }} />
-          {(showSite && c.siteName) || c.tags.length ? (
-            <div className="px-2.5 py-1.5">
-              {showSite && c.siteName && <p className="truncate text-[11px] font-semibold text-neutral-500">{c.siteName}</p>}
-              {c.tags.length > 0 && <p className="truncate text-[11px] text-clay">{c.tags.map((t) => `#${t}`).join(' ')}</p>}
-            </div>
-          ) : null}
+        <button key={c.id} type="button" onClick={() => onOpen(i)} className="block min-w-0 overflow-hidden rounded-2xl bg-white text-left shadow-sm ring-1 ring-black/5" data-testid="capture-thumb">
+          <div className="aspect-[3/4] w-full overflow-hidden bg-neutral-100">
+            <img src={c.thumb} alt={c.memo || c.siteName || '캡쳐'} className="h-full w-full object-cover object-top" loading="lazy" />
+          </div>
+          <div className="min-h-[2.6rem] px-2.5 py-1.5">
+            {showSite && <p className="truncate text-[11px] font-semibold text-neutral-500">{c.siteName || '사이트 없음'}</p>}
+            {c.tags.length > 0 ? <p className="truncate text-[11px] text-clay">{c.tags.map((t) => `#${t}`).join(' ')}</p> : c.memo ? <p className="truncate text-[11px] text-neutral-400">{c.memo}</p> : null}
+          </div>
         </button>
       ))}
     </div>

@@ -11,8 +11,16 @@ export interface FieldValues {
 }
 
 /** 캡쳐 정보 입력(사이트 · 폴더 · 태그 · 메모 · 페이지 주소). 새로 넣을 때와 고칠 때 같이 쓴다 */
-export default function CaptureFields({ v, set, sites, folders, allTags }: { v: FieldValues; set: (v: FieldValues) => void; sites: Site[]; folders: Folder[]; allTags: string[] }) {
+export default function CaptureFields({ v, set, sites, folders, allTags, onNewFolder }: { v: FieldValues; set: (v: FieldValues) => void; sites: Site[]; folders: Folder[]; allTags: string[]; onNewFolder?: (name: string) => Promise<Folder> }) {
   const [tagText, setTagText] = useState('')
+  const [newFolder, setNewFolder] = useState<string | null>(null)
+  const makeFolder = async () => {
+    const name = (newFolder ?? '').trim()
+    if (!name || !onNewFolder) return
+    const f = await onNewFolder(name)
+    set({ ...v, folderId: f.id })
+    setNewFolder(null)
+  }
   const addTags = (s: string) => {
     const t = parseTags(s)
     if (t.length) set({ ...v, tags: [...new Set([...v.tags, ...t])] })
@@ -34,14 +42,46 @@ export default function CaptureFields({ v, set, sites, folders, allTags }: { v: 
       </select>
 
       <label className={label} htmlFor="f-folder">폴더</label>
-      <select id="f-folder" value={v.folderId} onChange={(e) => set({ ...v, folderId: e.target.value })} className={input} data-testid="field-folder">
-        <option value="">폴더에 넣지 않음</option>
-        {folders.map((f) => (
-          <option key={f.id} value={f.id}>
-            {f.name}
-          </option>
-        ))}
-      </select>
+      {newFolder === null ? (
+        <div className="flex gap-2">
+          <select id="f-folder" value={v.folderId} onChange={(e) => set({ ...v, folderId: e.target.value })} className={input} data-testid="field-folder">
+            <option value="">폴더에 넣지 않음</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+          {onNewFolder && (
+            <button type="button" onClick={() => setNewFolder('')} className="flex-none rounded-xl border border-neutral-300 bg-white px-3 text-sm font-semibold" data-testid="field-new-folder">
+              + 새 폴더
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <input
+            autoFocus
+            value={newFolder}
+            onChange={(e) => setNewFolder(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void makeFolder()
+              }
+            }}
+            placeholder="새 폴더 이름"
+            className={input}
+            data-testid="field-new-folder-name"
+          />
+          <button type="button" onClick={() => void makeFolder()} disabled={!newFolder.trim()} className="flex-none rounded-xl bg-ink px-3 text-sm font-bold text-white disabled:opacity-40" data-testid="field-new-folder-ok">
+            만들기
+          </button>
+          <button type="button" onClick={() => setNewFolder(null)} className="flex-none px-1 text-sm text-neutral-500">
+            취소
+          </button>
+        </div>
+      )}
 
       <label className={label} htmlFor="f-tags">태그</label>
       {v.tags.length > 0 && (

@@ -21,6 +21,7 @@ export default function AddDialog({
   allTags,
   onClose,
   onSaved,
+  onNewFolder,
 }: {
   initial: Blob[]
   /** 앱 안 브라우저에서 찍은 것: 그림마다 찍은 페이지 주소 */
@@ -33,6 +34,7 @@ export default function AddDialog({
   allTags: string[]
   onClose: () => void
   onSaved: (n: number) => void
+  onNewFolder?: (name: string) => Promise<Folder>
 }) {
   const [items, setItems] = useState<{ b: Blob; u?: string; img?: string }[]>(initial.map((b, i) => ({ b, u: pageUrls?.[i], img: imageUrls?.[i] })))
   const imgs = items.map((x) => x.b)
@@ -185,7 +187,7 @@ export default function AddDialog({
           {msg}
         </p>
       )}
-      <CaptureFields v={v} set={setV} sites={sites} folders={folders} allTags={allTags} />
+      <CaptureFields v={v} set={setV} sites={sites} folders={folders} allTags={allTags} onNewFolder={onNewFolder} />
     </Sheet>
   )
 }

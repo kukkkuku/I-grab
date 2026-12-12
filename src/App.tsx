@@ -11,6 +11,7 @@ import NameDialog from './components/NameDialog'
 import SettingsDialog from './components/SettingsDialog'
 import SiteBadge from './components/SiteBadge'
 import BrowserView from './components/BrowserView'
+import BookView from './components/BookView'
 import { listCaptures, listFolders, listSites, purgeOldTrash, putCapture, putFolder, putSite, removeFolder, removeSite, trashCaptures } from './lib/db'
 import { fromPasteEvent } from './lib/clipboard'
 import { shareCapture } from './lib/share'
@@ -40,6 +41,7 @@ export default function App() {
   const [view, setView] = useState<{ ids: string[]; i: number } | null>(null)
   const [visit, setVisit] = useState<Visit | null>(null)
   const [browse, setBrowse] = useState<Site | null>(null)
+  const [book, setBook] = useState<{ title: string; ids: string[] } | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
 
   const reload = useCallback(async () => {
@@ -66,7 +68,7 @@ export default function App() {
 
   // 아무 창도 없을 때 붙여넣기(⌘V · 길게 눌러 붙여넣기)하면 바로 캡쳐 넣기
   useEffect(() => {
-    if (modal || view || browse) return
+    if (modal || view || browse || book) return
     const on = (e: ClipboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable]')) return
       const c = fromPasteEvent(e)
@@ -76,7 +78,7 @@ export default function App() {
     }
     document.addEventListener('paste', on)
     return () => document.removeEventListener('paste', on)
-  }, [modal, view, browse])
+  }, [modal, view, browse, book])
 
   useEffect(() => {
     if (!toast) return
@@ -97,6 +99,13 @@ export default function App() {
   }, [captures])
   const viewItems = useMemo(() => (view ? view.ids.map((id) => captures.find((c) => c.id === id)).filter((c): c is Capture => !!c) : []), [view, captures])
   const visitSite = visit ? sites.find((s) => s.id === visit.siteId) : undefined
+
+  const newFolder = async (name: string) => {
+    const f = { id: uid(), name, created: Date.now() }
+    await putFolder(f)
+    setFolders(await listFolders())
+    return f
+  }
 
   const visitSiteNow = (s: Site) => {
     // 링크(<a target=_blank>)가 사이트를 열고, 여기서는 다녀온 기록만 남긴다
@@ -140,6 +149,7 @@ export default function App() {
           onNewFolder={() => setModal({ k: 'folder' })}
           onFolderMenu={(f) => setModal({ k: 'folder', folder: f })}
           onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })}
+          onBook={(title, list) => setBook({ title, ids: list.map((c) => c.id) })}
         />
       )}
       {tab === 'sites' && (
@@ -156,11 +166,13 @@ export default function App() {
           onEdit={(s) => setModal({ k: 'site', site: s })}
         />
       )}
-      {tab === 'all' && <AllTab captures={captures} siteFilter={siteFilter} setSiteFilter={setSiteFilter} onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })} />}
+      {tab === 'all' && <AllTab captures={captures} siteFilter={siteFilter} setSiteFilter={setSiteFilter} onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })} onBook={(title, list) => setBook({ title, ids: list.map((c) => c.id) })} />}
+
+      {book && <BookView title={book.title} items={book.ids.map((id) => captures.find((c) => c.id === id)).filter((c): c is Capture => !!c)} onClose={() => setBook(null)} />}
 
       {/* 아래쪽: 다녀온 사이트 안내 + 캡쳐 넣기 */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto max-w-xl px-4 md:max-w-3xl" style={{ paddingBottom: 'calc(var(--safe-bottom) + 14px)' }}>
-        {visitSite && !modal && !view ? (
+        {book ? null : visitSite && !modal && !view ? (
           <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-ink p-3 text-white shadow-lg" data-testid="visit-banner">
             <SiteBadge name={visitSite.name} size={38} />
             <div className="min-w-0 flex-1">
@@ -252,6 +264,7 @@ export default function App() {
           sites={sites}
           folders={folders}
           allTags={allTags}
+          onNewFolder={newFolder}
           onClose={() => setModal(null)}
           onSaved={async (n) => {
             setModal(null)
@@ -268,6 +281,7 @@ export default function App() {
           sites={sites}
           folders={folders}
           allTags={allTags}
+          onNewFolder={newFolder}
           onClose={() => setModal(null)}
           onSave={async (c) => {
             await putCapture(c)

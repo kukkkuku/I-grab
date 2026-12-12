@@ -1,7 +1,15 @@
-import { ChevronLeft, MoreHorizontal } from 'lucide-react'
+import { BookOpen, ChevronLeft, MoreHorizontal } from 'lucide-react'
 import FolderChar, { NewFolderChar } from './FolderChar'
 import CaptureGrid from './CaptureGrid'
 import type { Capture, Folder } from '../lib/types'
+
+export function BookBtn({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex flex-none items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white" data-testid="book-open">
+      <BookOpen size={15} /> 책으로 보기
+    </button>
+  )
+}
 
 /** 서랍: 폴더 캐릭터(eReader 서재와 같은 모양) + 폴더에 넣지 않은 캡쳐 */
 export default function DrawerTab({
@@ -12,6 +20,7 @@ export default function DrawerTab({
   onNewFolder,
   onFolderMenu,
   onOpen,
+  onBook,
 }: {
   folders: Folder[]
   captures: Capture[]
@@ -20,6 +29,7 @@ export default function DrawerTab({
   onNewFolder: () => void
   onFolderMenu: (f: Folder) => void
   onOpen: (list: Capture[], i: number) => void
+  onBook: (title: string, list: Capture[]) => void
 }) {
   const inFolder = (id: string) => captures.filter((c) => c.folderId === id)
   const active = folders.find((f) => f.id === openFolder)
@@ -35,6 +45,7 @@ export default function DrawerTab({
         <div className="mb-4 flex items-center gap-3">
           <FolderChar id={active.id} count={items.length} className="h-12 w-12 flex-none" />
           <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{active.name}</h1>
+          {items.length > 0 && <BookBtn onClick={() => onBook(active.name, items)} />}
           <button type="button" onClick={() => onFolderMenu(active)} aria-label="폴더 고치기" className="rounded-full p-2 text-neutral-500 active:bg-neutral-200">
             <MoreHorizontal size={20} />
           </button>
@@ -66,7 +77,10 @@ export default function DrawerTab({
           <span className="mt-1 block text-sm font-semibold text-neutral-500">새 폴더</span>
         </button>
       </div>
-      <h2 className="mb-2 text-sm font-bold text-neutral-500">폴더에 넣지 않은 캡쳐 {loose.length ? loose.length : ''}</h2>
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-bold text-neutral-500">폴더에 넣지 않은 캡쳐 {loose.length ? loose.length : ''}</h2>
+        {loose.length > 0 && <BookBtn onClick={() => onBook('폴더에 넣지 않은 캡쳐', loose)} />}
+      </div>
       {loose.length ? (
         <CaptureGrid items={loose} onOpen={(i) => onOpen(loose, i)} />
       ) : (

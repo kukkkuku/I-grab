@@ -63,3 +63,24 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .sheet-in { animation: none; }
 }
+
+/* 책 넘기기: 종이가 왼쪽 책등을 축으로 넘어간다 */
+@keyframes leaf-next {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(-180deg); }
+}
+@keyframes leaf-prev {
+  from { transform: rotateY(-180deg); }
+  to { transform: rotateY(0deg); }
+}
+@keyframes leaf-shade {
+  from { background: rgba(0, 0, 0, 0); }
+  to { background: rgba(0, 0, 0, 0.35); }
+}
+@keyframes leaf-shade-r {
+  from { background: rgba(0, 0, 0, 0.35); }
+  to { background: rgba(0, 0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*='leaf-'] { animation-duration: 1ms !important; }
+}

@@ -5,7 +5,7 @@ import { normalizeUrl } from '../lib/sites'
 import type { Capture, Folder, Site } from '../lib/types'
 
 /** 캡쳐 정보 고치기 */
-export default function EditDialog({ c, sites, folders, allTags, onClose, onSave }: { c: Capture; sites: Site[]; folders: Folder[]; allTags: string[]; onClose: () => void; onSave: (c: Capture) => void }) {
+export default function EditDialog({ c, sites, folders, allTags, onClose, onSave, onNewFolder }: { c: Capture; sites: Site[]; folders: Folder[]; allTags: string[]; onClose: () => void; onSave: (c: Capture) => void; onNewFolder?: (name: string) => Promise<Folder> }) {
   const [v, setV] = useState<FieldValues>({ siteId: c.siteId ?? '', folderId: c.folderId ?? '', tags: c.tags, memo: c.memo, pageUrl: c.pageUrl ?? '' })
   const save = () => {
     const s = sites.find((x) => x.id === v.siteId)
@@ -33,7 +33,7 @@ export default function EditDialog({ c, sites, folders, allTags, onClose, onSave
       }
     >
       <img src={c.thumb} alt="" className="mx-auto max-h-40 rounded-xl ring-1 ring-black/10" />
-      <CaptureFields v={v} set={setV} sites={sites} folders={folders} allTags={allTags} />
+      <CaptureFields v={v} set={setV} sites={sites} folders={folders} allTags={allTags} onNewFolder={onNewFolder} />
     </Sheet>
   )
 }

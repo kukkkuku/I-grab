@@ -91,7 +91,7 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return
-      const d = e.data as { t?: string; k?: string; href?: string; id?: string; url?: string; w?: number; h?: number; msg?: string; src?: string; rect?: { x: number; y: number; w: number; h: number } } | null
+      const d = e.data as { t?: string; k?: string; href?: string; id?: string; url?: string; w?: number; h?: number; msg?: string; src?: string; a?: number; b?: number; rect?: { x: number; y: number; w: number; h: number } } | null
       if (!d || d.t !== MSG) return
       if (d.k === 'ready') {
         frame.current.contentWindow?.postMessage({ t: MSG, k: 'mode', mode: modeRef.current === 'pick' ? 'pick' : '' }, '*')
@@ -104,6 +104,8 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
           .then((blob) => add({ blob, pageUrl: curRef.current, imageUrl: src }))
           .catch(() => setNote({ text: '이 그림은 받지 못했어요. 「영역」으로 드래그해서 담아 보세요.', err: true }))
           .finally(() => setBusy(''))
+      } else if (d.k === 'progress' && pending.current && d.id === pending.current.id && typeof d.a === 'number' && typeof d.b === 'number' && d.b > 0) {
+        setBusy(`찍는 중… ${Math.round((d.a / d.b) * 100)}%`)
       } else if (d.k === 'pick-box' && d.rect) {
         // 그림 파일이 아닌 곳(그려진 칸 등): 그 칸을 찍어 담는다
         captureRef.current('region', d.rect)
