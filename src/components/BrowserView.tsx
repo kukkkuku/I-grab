@@ -4,7 +4,7 @@ import CropView from './CropView'
 import { fetchSiteHtml } from '../lib/siteFetch'
 import { MSG, siteDoc } from '../lib/siteView'
 import { hostOf } from '../lib/sites'
-import type { Site } from '../lib/types'
+import type { Folder, Site } from '../lib/types'
 
 export interface Shot {
   blob: Blob
@@ -33,7 +33,7 @@ async function fetchImage(src: string): Promise<Blob> {
 }
 
 /** 앱 안 브라우저: 사이트를 띄워 둘러보고, 그림 고르기 · 영역 드래그 · 보이는 화면 · 페이지 전체로 담는다 */
-export default function BrowserView({ site, onClose, onSave, onSafari }: { site: Site; onClose: () => void; onSave: (shots: Shot[]) => void; onSafari: (url: string) => void }) {
+export default function BrowserView({ site, books, bookId, setBookId, onClose, onSave, onSafari }: { site: Site; books: Folder[]; bookId: string | null; setBookId: (id: string | null) => void; onClose: () => void; onSave: (shots: Shot[]) => void; onSafari: (url: string) => void }) {
   const [stack, setStack] = useState<string[]>([site.url])
   const cur = stack[stack.length - 1]
   const [reload, setReload] = useState(0)
@@ -74,7 +74,15 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
 
   // 모드를 iframe 안에 알린다(그림 고르기일 땐 링크를 눌러도 이동하지 않음)
   useEffect(() => {
-    frame.current?.contentWindow?.postMessage({ t: MSG, k: 'mode', mode: mode === 'pick' ? 'pick' : '' }, '*')
+    const send = () => frame.current?.contentWindow?.postMessage({ t: MSG, k: 'mode', mode: mode === 'pick' ? 'pick' : '' }, '*')
+    send()
+    // 화면이 아직 준비 중이면 알림을 놓칠 수 있어 잠깐 동안 되풀이해 보낸다
+    const timer = window.setInterval(send, 600)
+    const stop = window.setTimeout(() => clearInterval(timer), mode === 'pick' ? 600000 : 3000)
+    return () => {
+      clearInterval(timer)
+      clearTimeout(stop)
+    }
   }, [mode, doc])
 
   useEffect(() => {
@@ -205,6 +213,18 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
         </button>
       </div>
 
+      {/* 담을 스크랩북: 고르지 않으면 저장할 때 사이트 이름으로 새로 만든다 */}
+      <label className="flex items-center gap-2 border-b border-black/5 bg-paper px-3 py-1.5 text-xs">
+        <span className="flex-none font-semibold text-neutral-500">담을 스크랩북</span>
+        <select value={bookId ?? ''} onChange={(e) => setBookId(e.target.value || null)} className="min-w-0 flex-1 rounded-lg border border-neutral-300 bg-white px-2 py-1.5 text-[13px] font-semibold" data-testid="browser-book">
+          <option value="">+ 새로 만들기 ({site.name})</option>
+          {books.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <div ref={area} className="relative min-h-0 flex-1 overflow-hidden bg-white">
         {st.k === 'loading' && <p className="absolute inset-x-0 top-1/3 text-center text-sm text-neutral-500">사이트를 불러오는 중… (10초쯤 걸릴 수 있어요)</p>}
         {st.k === 'error' && (
@@ -225,6 +245,7 @@ export default function BrowserView({ site, onClose, onSave, onSafari }: { site:
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             data-testid="browser-frame"
+            onLoad={() => frame.current?.contentWindow?.postMessage({ t: MSG, k: 'mode', mode: modeRef.current === 'pick' ? 'pick' : '' }, '*')}
             className="absolute left-0 top-0 origin-top-left border-0 bg-white"
             // 아이폰 Safari는 iframe을 안 내용 폭만큼 넓혀 버린다(데스크톱 화면으로 그려짐). width 1px + min-width 100%로 화면 폭에 묶는다
             style={pc ? { width: PC_W, minWidth: PC_W, height: areaSize.h / scale, transform: `scale(${scale})` } : { width: 1, minWidth: '100%', height: '100%' }}

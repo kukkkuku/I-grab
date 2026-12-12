@@ -28,6 +28,7 @@ type Modal =
   | { k: 'site'; site?: Site }
   | { k: 'folder'; folder?: Folder; shelfId?: string }
   | { k: 'shelf'; shelf?: Shelf }
+  | { k: 'merge'; ids: string[] }
   | { k: 'settings' }
   | null
 
@@ -182,6 +183,7 @@ export default function App() {
           onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })}
           onBook={(title, list) => setBook({ title, ids: list.map((c) => c.id) })}
           onAddPhotos={(id) => setModal({ k: 'add', imgs: [], folderId: id })}
+          onMerge={(ids) => setModal({ k: 'merge', ids })}
           onMove={async (c, target) => {
             if (target.startsWith('s:')) return
             if (target === 'new') {
@@ -299,6 +301,9 @@ export default function App() {
       {browse && (
         <BrowserView
           site={browse}
+          books={folders}
+          bookId={targetBook}
+          setBookId={setTargetBook}
           onClose={() => setBrowse(null)}
           onSafari={(url) => {
             markVisit(browse.id)
@@ -324,12 +329,12 @@ export default function App() {
           allTags={allTags}
           onNewFolder={newFolder}
           onClose={() => setModal(null)}
-          onSaved={async (n) => {
+          onSaved={async (n, made) => {
             setModal(null)
             clearVisit()
             setVisit(null)
             await reload()
-            setToast({ text: `캡쳐 ${n}장을 넣었어요` })
+            setToast({ text: made ? `「${made.name}」 스크랩북을 만들어 ${n}장 넣었어요` : `캡쳐 ${n}장을 넣었어요` })
             if (targetBook) {
               setOpenFolder(targetBook)
               setTargetBook(null)
@@ -410,6 +415,28 @@ export default function App() {
                 }
               : undefined
           }
+        />
+      )}
+      {modal?.k === 'merge' && (
+        <NameDialog
+          title={`스크랩북 ${modal.ids.length}권 합치기`}
+          initial={folders.find((f) => f.id === modal.ids[0])?.name}
+          shelves={shelves}
+          shelfId={folders.find((f) => f.id === modal.ids[0])?.shelfId}
+          onClose={() => setModal(null)}
+          onSave={async (name, shelfId) => {
+            const [keep, ...rest] = modal.ids
+            const base = folders.find((f) => f.id === keep)
+            if (!base) return setModal(null)
+            // 나머지 스크랩북의 캡쳐를 첫 스크랩북으로 옮기고, 빈 스크랩북은 지운다
+            for (const c of captures) if (c.folderId && rest.includes(c.folderId)) await putCapture({ ...c, folderId: keep })
+            for (const id of rest) await removeFolder(id)
+            await putFolder({ ...base, name, shelfId })
+            setModal(null)
+            await reload()
+            setOpenFolder(keep)
+            setToast({ text: `${modal.ids.length}권을 「${name}」 1권으로 합쳤어요` })
+          }}
         />
       )}
       {modal?.k === 'shelf' && (

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Folder, Site } from '../lib/types'
-import { parseTags } from '../lib/util'
+import { NEW_BOOK, dateBookName, parseTags } from '../lib/util'
 
 export interface FieldValues {
   siteId: string
@@ -35,6 +35,7 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
       {newFolder === null ? (
         <div className="flex gap-2">
           <select id="f-folder" value={v.folderId} onChange={(e) => set({ ...v, folderId: e.target.value })} className={input} data-testid="field-folder">
+            <option value={NEW_BOOK}>+ 새 스크랩북 만들기 ({sites.find((x) => x.id === v.siteId)?.name ?? dateBookName()})</option>
             <option value="">스크랩북에 넣지 않음</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>

@@ -2,7 +2,7 @@ import { badgeColor } from '../lib/sites'
 import type { Capture, Folder } from '../lib/types'
 
 const SPINE = ['#c4532f', '#2f4f6f', '#4f6b3a', '#7a4a6b', '#9a7b2f', '#3f5a5a', '#6b4a3a', '#2d2d2d']
-function spineColor(id: string) {
+export function spineColor(id: string) {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
   return SPINE[h % SPINE.length]

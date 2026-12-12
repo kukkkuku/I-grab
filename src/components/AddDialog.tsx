@@ -6,7 +6,7 @@ import { clipboardReadSupported, fromPasteEvent, readClipboard } from '../lib/cl
 import { makeThumb, prepareImage } from '../lib/images'
 import { addCapture } from '../lib/db'
 import { normalizeUrl } from '../lib/sites'
-import { uid } from '../lib/util'
+import { NEW_BOOK, dateBookName, uid, uniqueName } from '../lib/util'
 import type { Folder, Site } from '../lib/types'
 
 /** 캡쳐 넣기: 붙여넣기 · 사진 고르기로 여러 장을 모은 뒤 사이트 · 폴더 · 태그를 정해 한 번에 저장 */
@@ -33,13 +33,13 @@ export default function AddDialog({
   folders: Folder[]
   allTags: string[]
   onClose: () => void
-  onSaved: (n: number) => void
+  onSaved: (n: number, newBook?: Folder) => void
   onNewFolder?: (name: string) => Promise<Folder>
 }) {
   const [items, setItems] = useState<{ b: Blob; u?: string; img?: string }[]>(initial.map((b, i) => ({ b, u: pageUrls?.[i], img: imageUrls?.[i] })))
   const imgs = items.map((x) => x.b)
   const firstUrl = pageUrls?.[0] ?? ''
-  const [v, setV] = useState<FieldValues>({ siteId: siteId ?? '', folderId: folderId ?? '', tags: [], memo: '', pageUrl: firstUrl })
+  const [v, setV] = useState<FieldValues>({ siteId: siteId ?? '', folderId: folderId ?? NEW_BOOK, tags: [], memo: '', pageUrl: firstUrl })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [showPasteBox, setShowPasteBox] = useState(false)
@@ -94,6 +94,16 @@ export default function AddDialog({
     const site = sites.find((s) => s.id === v.siteId)
     const base = Date.now()
     try {
+      // 스크랩북을 고르지 않았으면 사이트 이름으로 새로 만든다
+      let bookId = v.folderId || undefined
+      let made: Folder | undefined
+      if (bookId === NEW_BOOK) {
+        if (!onNewFolder) bookId = undefined
+        else {
+          made = await onNewFolder(uniqueName(site?.name ?? dateBookName(), folders.map((f) => f.name)))
+          bookId = made.id
+        }
+      }
       for (let i = 0; i < imgs.length; i++) {
         const p = await prepareImage(imgs[i], 3600)
         const thumb = await makeThumb(p.blob, 480)
@@ -106,7 +116,7 @@ export default function AddDialog({
             // 주소 칸을 고치지 않았으면 그림마다 찍은 페이지 주소를
             pageUrl: (v.pageUrl === firstUrl && items[i].u ? items[i].u : normalizeUrl(v.pageUrl)) ?? undefined,
             imageUrl: items[i].img,
-            folderId: v.folderId || undefined,
+            folderId: bookId,
             tags: v.tags,
             memo: v.memo.trim(),
             w: p.w,
@@ -118,7 +128,7 @@ export default function AddDialog({
           p.blob,
         )
       }
-      onSaved(imgs.length)
+      onSaved(imgs.length, made)
     } catch (e) {
       setMsg((e as Error).message || '저장하지 못했어요.')
       setBusy(false)

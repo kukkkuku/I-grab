@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BookOpen, ChevronLeft, Globe, ImagePlus, LayoutGrid, MoreHorizontal } from 'lucide-react'
-import BookCover, { NewBookCover } from './BookCover'
+import { BookOpen, ChevronLeft, Combine, Globe, ImagePlus, LayoutGrid, List, MoreHorizontal } from 'lucide-react'
+import BookCover, { NewBookCover, spineColor } from './BookCover'
+import { fmtDate } from '../lib/util'
 import FolderChar, { NewFolderChar } from './FolderChar'
 import BookView from './BookView'
 import CaptureGrid from './CaptureGrid'
@@ -44,6 +45,7 @@ export default function DrawerTab({
   onAddPhotos,
   onAddFromSites,
   onMove,
+  onMerge,
 }: {
   folders: Folder[]
   shelves: Shelf[]
@@ -62,6 +64,7 @@ export default function DrawerTab({
   onAddPhotos: (bookId: string) => void
   onAddFromSites: (bookId: string) => void
   onMove: (c: Capture, target: string) => void
+  onMerge: (ids: string[]) => void
 }) {
   const [mode, setModeState] = useState<ViewMode>(readMode)
   const setMode = (m: ViewMode) => {
@@ -72,6 +75,23 @@ export default function DrawerTab({
       /* 기억 못 해도 괜찮다 */
     }
   }
+  const [shelfMode, setShelfModeState] = useState<'cover' | 'list'>(() => {
+    try {
+      return localStorage.getItem('dr-shelf-mode') === 'list' ? 'list' : 'cover'
+    } catch {
+      return 'cover'
+    }
+  })
+  const setShelfMode = (m: 'cover' | 'list') => {
+    setShelfModeState(m)
+    try {
+      localStorage.setItem('dr-shelf-mode', m)
+    } catch {
+      /* 기억 못 해도 괜찮다 */
+    }
+  }
+  const [selecting, setSelecting] = useState(false)
+  const [sel, setSel] = useState<string[]>([])
   const inBook = (id: string) => captures.filter((c) => c.folderId === id)
   const { drag, onPressStart } = useCardDrag<Capture>(onMove)
   const bookDrag = useCardDrag<Folder>(onMoveBook)
@@ -130,20 +150,63 @@ export default function DrawerTab({
   const shelf = shelves.find((x) => x.id === openShelf)
   const booksHere = folders.filter((f) => (shelf ? f.shelfId === shelf.id : !f.shelfId || !shelves.some((x) => x.id === f.shelfId)))
   const ring = (on: boolean) => (on ? 'scale-105 ring-4 ring-clay' : '')
+  // 합치기: 고른 스크랩북들
+  const toggleSel = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  const check = (f: Folder) =>
+    selecting ? (
+      <span className={`absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-xs font-bold shadow ${sel.includes(f.id) ? 'bg-clay text-white' : 'bg-black/30 text-transparent'}`} aria-hidden>
+        {sel.includes(f.id) ? sel.indexOf(f.id) + 1 : ''}
+      </span>
+    ) : null
+  const pressProps = (f: Folder) => ({
+    onClick: () => (selecting ? toggleSel(f.id) : setOpenFolder(f.id)),
+    onPointerDown: shelf || selecting ? undefined : (e: React.PointerEvent) => bookDrag.onPressStart(f, e),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    'data-drop': f.id,
+    'data-testid': 'folder-card',
+  })
   const cover = (f: Folder) => (
     <button
       key={f.id}
       type="button"
-      onClick={() => setOpenFolder(f.id)}
-      onPointerDown={shelf ? undefined : (e) => bookDrag.onPressStart(f, e)}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`min-w-0 select-none rounded-lg text-left transition-transform [-webkit-touch-callout:none] ${ring(drag?.over === f.id)} ${bookDrag.drag?.c.id === f.id ? 'opacity-30' : ''}`}
-      data-drop={f.id}
-      data-testid="folder-card"
+      {...pressProps(f)}
+      aria-pressed={selecting ? sel.includes(f.id) : undefined}
+      className={`relative min-w-0 select-none rounded-lg text-left transition-transform [-webkit-touch-callout:none] ${ring(drag?.over === f.id)} ${bookDrag.drag?.c.id === f.id ? 'opacity-30' : ''}`}
     >
+      {check(f)}
       <BookCover book={f} items={inBook(f.id)} />
     </button>
   )
+  // 리스트 카드(독서 아틀라스 서재와 같은 모양): 표지 썸네일 · 날짜와 사이트 · 제목 · 장 수
+  const row = (f: Folder) => {
+    const items = inBook(f.id)
+    const sitesIn = [...new Set(items.map((c) => c.siteName).filter(Boolean))]
+    return (
+      <div key={f.id} className={`relative select-none overflow-hidden rounded-2xl border border-black/10 bg-paper transition-transform [-webkit-touch-callout:none] ${ring(drag?.over === f.id)} ${bookDrag.drag?.c.id === f.id ? 'opacity-30' : ''}`} style={{ borderLeft: `6px solid ${spineColor(f.id)}` }}>
+        <button type="button" {...pressProps(f)} aria-label={f.name} aria-pressed={selecting ? sel.includes(f.id) : undefined} className="absolute inset-0 z-0 h-full w-full" />
+        <div className="pointer-events-none relative z-[1] grid grid-cols-[62px_1fr_auto] items-center gap-3 p-2 pb-2.5">
+          <div className="h-[84px] w-[62px] overflow-hidden rounded-md bg-neutral-200 shadow-[0_2px_6px_rgba(0,0,0,0.18)]">
+            {items[0] && <img src={items[0].thumb} alt="" className="h-full w-full object-cover object-top" />}
+          </div>
+          <div className="min-w-0">
+            <small className="block truncate text-xs text-neutral-500">
+              {fmtDate(f.created)} 만듦{sitesIn.length ? ` · ${sitesIn.slice(0, 2).join(', ')}${sitesIn.length > 2 ? ` 외 ${sitesIn.length - 2}` : ''}` : ''}
+            </small>
+            <h3 className="my-0.5 line-clamp-2 break-words text-[15.5px] font-bold leading-snug">{f.name}</h3>
+            <span className="inline-block rounded-lg bg-clay-soft px-2 py-0.5 text-[12.5px] font-extrabold text-clay-dark">캡쳐 {items.length}장</span>
+          </div>
+          {selecting ? (
+            <span className={`mr-1 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold ${sel.includes(f.id) ? 'border-clay bg-clay text-white' : 'border-neutral-300'}`}>{sel.includes(f.id) ? sel.indexOf(f.id) + 1 : ''}</span>
+          ) : (
+            <button type="button" onClick={() => onFolderMenu(f)} aria-label={`${f.name} 고치기`} className="pointer-events-auto -mr-0.5 -mt-1 self-start rounded-xl p-1.5 text-neutral-400 active:bg-neutral-200">
+              <MoreHorizontal size={18} />
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const segBtn = (on: boolean) => `flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${on ? 'bg-white text-ink shadow-sm' : 'text-neutral-500'}`
   return (
     <div data-testid="drawer-tab">
       {shelf ? (
@@ -176,13 +239,63 @@ export default function DrawerTab({
           </div>
         </>
       )}
-      <h2 className="mb-2 text-sm font-bold text-neutral-500">스크랩북{shelf ? '' : booksHere.length ? ' · 폴더 밖' : ''}</h2>
-      <div className="mb-6 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5">
-        {booksHere.map(cover)}
-        <button type="button" onClick={() => onNewFolder(shelf?.id)} className={`min-w-0 rounded-lg text-left transition-transform ${ring(drag?.over === 'new')}`} data-drop="new" data-testid="folder-new">
-          <NewBookCover />
-        </button>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-neutral-500">스크랩북{shelf ? '' : booksHere.length ? ' · 폴더 밖' : ''}</h2>
+        <div className="flex items-center gap-1.5">
+          {booksHere.length > 1 && !selecting && (
+            <button type="button" onClick={() => { setSelecting(true); setSel([]) }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-600 active:bg-neutral-200" data-testid="merge-start">
+              <Combine size={15} /> 합치기
+            </button>
+          )}
+          <div className="flex rounded-lg bg-neutral-200/70 p-0.5" role="tablist" aria-label="스크랩북 보기">
+            <button type="button" role="tab" aria-selected={shelfMode === 'cover'} onClick={() => setShelfMode('cover')} className={segBtn(shelfMode === 'cover')} data-testid="shelf-cover">
+              <LayoutGrid size={14} /> 표지
+            </button>
+            <button type="button" role="tab" aria-selected={shelfMode === 'list'} onClick={() => setShelfMode('list')} className={segBtn(shelfMode === 'list')} data-testid="shelf-list">
+              <List size={14} /> 리스트
+            </button>
+          </div>
+        </div>
       </div>
+      {selecting && (
+        <p className="mb-2 rounded-xl bg-clay-soft px-3 py-2 text-xs leading-relaxed text-ink/80">합칠 스크랩북을 순서대로 고르세요. 처음 고른 스크랩북으로 나머지 캡쳐가 모여요.</p>
+      )}
+      {shelfMode === 'cover' ? (
+        <div className="mb-6 grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5">
+          {booksHere.map(cover)}
+          {!selecting && (
+            <button type="button" onClick={() => onNewFolder(shelf?.id)} className={`min-w-0 rounded-lg text-left transition-transform ${ring(drag?.over === 'new')}`} data-drop="new" data-testid="folder-new">
+              <NewBookCover />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="mb-6 grid gap-2 sm:grid-cols-2">
+          {booksHere.map(row)}
+          {!selecting && (
+            <button type="button" onClick={() => onNewFolder(shelf?.id)} className={`flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-neutral-300 py-4 text-sm font-semibold text-neutral-500 ${ring(drag?.over === 'new')}`} data-drop="new" data-testid="folder-new">
+              + 새 스크랩북
+            </button>
+          )}
+        </div>
+      )}
+      {selecting && (
+        <div className="fixed inset-x-0 bottom-0 z-30 mx-auto flex max-w-xl items-center gap-2 border-t border-black/5 bg-paper px-4 pt-3" style={{ paddingBottom: 'calc(var(--safe-bottom) + 12px)' }}>
+          <button type="button" onClick={() => setSelecting(false)} className="rounded-xl px-4 py-3 text-sm font-semibold text-neutral-600">취소</button>
+          <button
+            type="button"
+            disabled={sel.length < 2}
+            onClick={() => {
+              onMerge(sel)
+              setSelecting(false)
+            }}
+            className="flex-1 rounded-xl bg-ink py-3 text-[15px] font-bold text-white disabled:opacity-40"
+            data-testid="merge-do"
+          >
+            {sel.length < 2 ? '두 권 이상 고르세요' : `${sel.length}권을 1권으로 합치기`}
+          </button>
+        </div>
+      )}
       {!shelf && folders.length === 0 && <p className="-mt-3 mb-6 text-sm leading-relaxed text-neutral-500">「새 스크랩북」으로 주제별 스크랩북을 만들고 캡쳐를 담아 보세요. 스크랩북이 많아지면 「새 폴더」로 묶을 수 있어요. 카드는 꾹 눌러 표지 위로, 표지는 꾹 눌러 폴더 위로 끌어다 놓을 수 있어요.</p>}
       {!shelf && loose.length > 0 && (
         <>
