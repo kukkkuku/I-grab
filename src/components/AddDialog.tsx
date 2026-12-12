@@ -12,6 +12,7 @@ import type { Folder, Site } from '../lib/types'
 /** 캡쳐 넣기: 붙여넣기 · 사진 고르기로 여러 장을 모은 뒤 사이트 · 폴더 · 태그를 정해 한 번에 저장 */
 export default function AddDialog({
   initial,
+  pageUrls,
   siteId,
   folderId,
   sites,
@@ -21,6 +22,8 @@ export default function AddDialog({
   onSaved,
 }: {
   initial: Blob[]
+  /** 앱 안 브라우저에서 찍은 것: 그림마다 찍은 페이지 주소 */
+  pageUrls?: string[]
   siteId?: string
   folderId?: string
   sites: Site[]
@@ -29,18 +32,20 @@ export default function AddDialog({
   onClose: () => void
   onSaved: (n: number) => void
 }) {
-  const [imgs, setImgs] = useState<Blob[]>(initial)
-  const [v, setV] = useState<FieldValues>({ siteId: siteId ?? '', folderId: folderId ?? '', tags: [], memo: '', pageUrl: '' })
+  const [items, setItems] = useState<{ b: Blob; u?: string }[]>(initial.map((b, i) => ({ b, u: pageUrls?.[i] })))
+  const imgs = items.map((x) => x.b)
+  const firstUrl = pageUrls?.[0] ?? ''
+  const [v, setV] = useState<FieldValues>({ siteId: siteId ?? '', folderId: folderId ?? '', tags: [], memo: '', pageUrl: firstUrl })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [showPasteBox, setShowPasteBox] = useState(false)
   const file = useRef<HTMLInputElement>(null)
-  const urls = useMemo(() => imgs.map((b) => URL.createObjectURL(b)), [imgs])
+  const urls = useMemo(() => items.map((x) => URL.createObjectURL(x.b)), [items])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
 
   const addImages = (bs: Blob[]) => {
     const ok = bs.filter((b) => b.type.startsWith('image/'))
-    if (ok.length) setImgs((x) => [...x, ...ok])
+    if (ok.length) setItems((x) => [...x, ...ok.map((b) => ({ b }))])
     return ok.length
   }
 
@@ -86,7 +91,7 @@ export default function AddDialog({
     const base = Date.now()
     try {
       for (let i = 0; i < imgs.length; i++) {
-        const p = await prepareImage(imgs[i], 2400)
+        const p = await prepareImage(imgs[i], 3600)
         const thumb = await makeThumb(p.blob, 480)
         await addCapture(
           {
@@ -94,7 +99,8 @@ export default function AddDialog({
             siteId: site?.id,
             siteName: site?.name,
             siteUrl: site?.url,
-            pageUrl: normalizeUrl(v.pageUrl) ?? undefined,
+            // 주소 칸을 고치지 않았으면 그림마다 찍은 페이지 주소를
+            pageUrl: (v.pageUrl === firstUrl && items[i].u ? items[i].u : normalizeUrl(v.pageUrl)) ?? undefined,
             folderId: v.folderId || undefined,
             tags: v.tags,
             memo: v.memo.trim(),
@@ -130,7 +136,7 @@ export default function AddDialog({
           {urls.map((u, i) => (
             <div key={u} className="relative flex-none">
               <img src={u} alt={`캡쳐 ${i + 1}`} className="h-36 rounded-xl object-cover ring-1 ring-black/10" />
-              <button type="button" onClick={() => setImgs((x) => x.filter((_, j) => j !== i))} aria-label={`${i + 1}번째 빼기`} className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white">
+              <button type="button" onClick={() => setItems((x) => x.filter((_, j) => j !== i))} aria-label={`${i + 1}번째 빼기`} className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white">
                 <X size={14} />
               </button>
             </div>

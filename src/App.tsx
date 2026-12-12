@@ -10,6 +10,7 @@ import SiteDialog from './components/SiteDialog'
 import NameDialog from './components/NameDialog'
 import SettingsDialog from './components/SettingsDialog'
 import SiteBadge from './components/SiteBadge'
+import BrowserView from './components/BrowserView'
 import { listCaptures, listFolders, listSites, purgeOldTrash, putCapture, putFolder, putSite, removeFolder, removeSite, trashCaptures } from './lib/db'
 import { fromPasteEvent } from './lib/clipboard'
 import { shareCapture } from './lib/share'
@@ -21,7 +22,7 @@ type Tab = 'drawer' | 'sites' | 'all'
 const tabFromHash = (): Tab => (location.hash === '#/sites' ? 'sites' : location.hash === '#/all' ? 'all' : 'drawer')
 
 type Modal =
-  | { k: 'add'; imgs: Blob[]; siteId?: string }
+  | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; siteId?: string }
   | { k: 'edit'; c: Capture }
   | { k: 'site'; site?: Site }
   | { k: 'folder'; folder?: Folder }
@@ -38,6 +39,7 @@ export default function App() {
   const [modal, setModal] = useState<Modal>(null)
   const [view, setView] = useState<{ ids: string[]; i: number } | null>(null)
   const [visit, setVisit] = useState<Visit | null>(null)
+  const [browse, setBrowse] = useState<Site | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
 
   const reload = useCallback(async () => {
@@ -64,7 +66,7 @@ export default function App() {
 
   // 아무 창도 없을 때 붙여넣기(⌘V · 길게 눌러 붙여넣기)하면 바로 캡쳐 넣기
   useEffect(() => {
-    if (modal || view) return
+    if (modal || view || browse) return
     const on = (e: ClipboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable]')) return
       const c = fromPasteEvent(e)
@@ -74,7 +76,7 @@ export default function App() {
     }
     document.addEventListener('paste', on)
     return () => document.removeEventListener('paste', on)
-  }, [modal, view])
+  }, [modal, view, browse])
 
   useEffect(() => {
     if (!toast) return
@@ -144,6 +146,7 @@ export default function App() {
         <SitesTab
           sites={sites}
           captures={captures}
+          onBrowse={setBrowse}
           onVisit={visitSiteNow}
           onShowCaptures={(s) => {
             setSiteFilter(s.name)
@@ -223,9 +226,26 @@ export default function App() {
         />
       )}
 
+      {browse && (
+        <BrowserView
+          site={browse}
+          onClose={() => setBrowse(null)}
+          onSafari={(url) => {
+            markVisit(browse.id)
+            window.open(url, '_blank', 'noopener,noreferrer')
+          }}
+          onSave={(shots) => {
+            const id = browse.id
+            setBrowse(null)
+            setModal({ k: 'add', imgs: shots.map((x) => x.blob), pageUrls: shots.map((x) => x.pageUrl), siteId: id })
+          }}
+        />
+      )}
+
       {modal?.k === 'add' && (
         <AddDialog
           initial={modal.imgs}
+          pageUrls={modal.pageUrls}
           siteId={modal.siteId}
           folderId={tab === 'drawer' ? openFolder ?? undefined : undefined}
           sites={sites}
