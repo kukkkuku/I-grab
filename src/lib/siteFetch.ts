@@ -13,8 +13,18 @@ function imagesMissing(html: string): boolean {
   return empty / tags.length > 0.5
 }
 
+/** 사이트가 자동 접속을 막았을 때 돌아오는 화면(CloudFront · Cloudflare 등)인지 */
+function blockedPage(html: string): boolean {
+  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 3000)
+  return /\b(403|401|429) ERROR\b|Request blocked|Access Denied|Attention Required|Just a moment\.\.\.|Enable JavaScript and cookies to continue|verify you are human|captcha/i.test(text) && text.length < 2500
+}
+
+const BLOCKED = '이 사이트가 앱 안에서 보기를 막았어요(자동 접속 차단). 나침반 버튼으로 Safari에서 열어 캡쳐한 뒤 「사진 · 붙여넣기」로 넣어 주세요.'
+
 export async function fetchSiteHtml(url: string, signal?: AbortSignal): Promise<string> {
   const html = await fetchOnce(url, signal)
+  // 사이트가 자동 접속을 막았으면 우회하지 않고 Safari로 열도록 안내한다
+  if (blockedPage(html)) throw new SiteError(BLOCKED)
   if (!imagesMissing(html)) return html
   // 그림이 다 뜰 때까지 기다려 달라고 다시 부탁한다(최대 15초)
   try {
