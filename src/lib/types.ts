@@ -1,0 +1,39 @@
+export interface Site {
+  id: string
+  name: string
+  url: string
+  /** 분류(고감도 이미지 · 로고 · 웹 디자인 …) */
+  category: string
+  /** 한 줄 설명 */
+  note?: string
+  /** 앱에 처음부터 들어 있는 사이트(지우면 숨김 처리) */
+  builtin?: boolean
+  hidden?: boolean
+  order: number
+}
+
+export interface Folder {
+  id: string
+  name: string
+  created: number
+}
+
+export interface Capture {
+  id: string
+  siteId?: string
+  /** 사이트를 지워도 어디서 모았는지 남도록 이름 · 주소를 함께 적어 둔다 */
+  siteName?: string
+  siteUrl?: string
+  /** 캡쳐한 페이지 주소(선택) */
+  pageUrl?: string
+  folderId?: string
+  tags: string[]
+  memo: string
+  w: number
+  h: number
+  /** 목록용 작은 그림(data URL) */
+  thumb: string
+  created: number
+  /** 휴지통에 넣은 시각(30일 뒤 지움) */
+  deletedAt?: number
+}

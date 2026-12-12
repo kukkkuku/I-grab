@@ -1,0 +1,8 @@
+node_modules
+dist
+dev-dist
+*.log
+.DS_Store
+# 책 원문(PDF) · 개인 데이터는 저장소에 올리지 않는다
+*.pdf
+*.tsbuildinfo

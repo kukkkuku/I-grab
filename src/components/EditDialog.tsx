@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import Sheet from './Sheet'
+import CaptureFields, { type FieldValues } from './CaptureFields'
+import { normalizeUrl } from '../lib/sites'
+import type { Capture, Folder, Site } from '../lib/types'
+
+/** 캡쳐 정보 고치기 */
+export default function EditDialog({ c, sites, folders, allTags, onClose, onSave }: { c: Capture; sites: Site[]; folders: Folder[]; allTags: string[]; onClose: () => void; onSave: (c: Capture) => void }) {
+  const [v, setV] = useState<FieldValues>({ siteId: c.siteId ?? '', folderId: c.folderId ?? '', tags: c.tags, memo: c.memo, pageUrl: c.pageUrl ?? '' })
+  const save = () => {
+    const s = sites.find((x) => x.id === v.siteId)
+    // 사이트를 바꾸지 않았으면 적어 둔 이름을 그대로 둔다(사이트를 지운 뒤에도 남도록)
+    const keep = v.siteId === (c.siteId ?? '')
+    onSave({
+      ...c,
+      siteId: s?.id,
+      siteName: keep ? c.siteName : s?.name,
+      siteUrl: keep ? c.siteUrl : s?.url,
+      folderId: v.folderId || undefined,
+      tags: v.tags,
+      memo: v.memo.trim(),
+      pageUrl: normalizeUrl(v.pageUrl) ?? undefined,
+    })
+  }
+  return (
+    <Sheet
+      title="캡쳐 고치기"
+      onClose={onClose}
+      foot={
+        <button type="button" onClick={save} className="w-full rounded-xl bg-ink py-3 text-[15px] font-bold text-white" data-testid="edit-save">
+          저장
+        </button>
+      }
+    >
+      <img src={c.thumb} alt="" className="mx-auto max-h-40 rounded-xl ring-1 ring-black/10" />
+      <CaptureFields v={v} set={setV} sites={sites} folders={folders} allTags={allTags} />
+    </Sheet>
+  )
+}

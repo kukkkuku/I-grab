@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: #f3f1ec;
+  color: #1d1d1f;
+  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 버튼 누름 표시(eReader와 같게) */
+button,
+[role='button'] {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease-out, filter 90ms ease-out, background-color 90ms ease-out;
+}
+button:not(:disabled):active {
+  transform: scale(0.95);
+  filter: brightness(0.88);
+}
+button:focus-visible {
+  outline: 2px solid #c4532f;
+  outline-offset: 2px;
+}
+
+/* 캡쳐 모음: 핀터레스트처럼 높이가 다른 그림을 단으로 쌓는다 */
+.masonry {
+  column-gap: 0.625rem;
+  columns: 2;
+}
+@media (min-width: 640px) {
+  .masonry { columns: 3; }
+}
+@media (min-width: 1024px) {
+  .masonry { columns: 4; }
+}
+.masonry > * {
+  break-inside: avoid;
+  margin-bottom: 0.625rem;
+}
+
+.sheet-h {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 1.5rem);
+}
+@keyframes sheet-up {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet-in { animation: sheet-up 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in { animation: none; }
+}
