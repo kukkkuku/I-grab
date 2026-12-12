@@ -26,6 +26,8 @@ export interface Capture {
   siteUrl?: string
   /** 캡쳐한 페이지 주소(선택) */
   pageUrl?: string
+  /** 「그림 고르기」로 담은 그림의 원래 주소 */
+  imageUrl?: string
   folderId?: string
   tags: string[]
   memo: string

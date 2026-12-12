@@ -16,9 +16,32 @@ const DROP = 'script,noscript,iframe,frame,frameset,object,embed,applet,form,inp
 
 // iframe 안에서 도는 우리 코드. 부모와는 postMessage로만 이야기한다.
 const BRIDGE = `(function(){
-var T='${MSG}';
+var T='${MSG}',mode='';
 function send(d){d.t=T;parent.postMessage(d,'*')}
-document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;e.preventDefault();e.stopPropagation();send({k:'link',href:a.href})},true);
+// 그림 고르기: 누른 자리 아래의 그림(img · 배경 그림)을 찾는다. 위에 덮인 투명한 칸이 있어도 아래까지 본다
+function bgUrl(el){var b=getComputedStyle(el).backgroundImage;var m=b&&/url\\(["']?([^"')]+)["']?\\)/.exec(b);return m?m[1]:''}
+function findImage(x,y){
+  var list=document.elementsFromPoint?document.elementsFromPoint(x,y):[];
+  for(var i=0;i<list.length;i++){var el=list[i];
+    if(el.tagName==='IMG'&&(el.currentSrc||el.src))return {el:el,src:el.currentSrc||el.src};
+    if(el.tagName==='svg'||el.tagName==='SVG')continue;
+    var u=bgUrl(el);if(u&&!/^data:image\\/svg/.test(u))return {el:el,src:new URL(u,document.baseURI).href};
+  }
+  return null;
+}
+var flash=document.createElement('div');flash.style.cssText='position:absolute;pointer-events:none;z-index:2147483647;outline:4px solid #c4532f;outline-offset:-2px;background:rgba(196,83,47,.18);border-radius:4px;display:none';
+document.documentElement.appendChild(flash);
+function show(el){var r=el.getBoundingClientRect();flash.style.left=(r.left+scrollX)+'px';flash.style.top=(r.top+scrollY)+'px';flash.style.width=r.width+'px';flash.style.height=r.height+'px';flash.style.display='block';setTimeout(function(){flash.style.display='none'},700)}
+document.addEventListener('click',function(e){
+  if(mode==='pick'){
+    e.preventDefault();e.stopPropagation();
+    var hit=findImage(e.clientX,e.clientY);
+    if(!hit){send({k:'pick-none'});return}
+    show(hit.el);var r=hit.el.getBoundingClientRect();
+    send({k:'pick',src:hit.src,rect:{x:r.left,y:r.top,w:r.width,h:r.height}});return;
+  }
+  var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;e.preventDefault();e.stopPropagation();send({k:'link',href:a.href})
+},true);
 function toData(b){return new Promise(function(r,j){var f=new FileReader();f.onload=function(){r(f.result)};f.onerror=j;f.readAsDataURL(b)})}
 function viaProxy(u){
   if(/^data:|^blob:/.test(u))return Promise.resolve(false);
@@ -26,15 +49,22 @@ function viaProxy(u){
   return fetch('https://wsrv.nl/?url='+encodeURIComponent(u)).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(toData).catch(function(){return false});
 }
 window.addEventListener('message',function(e){
-  var d=e.data;if(!d||d.t!==T||d.k!=='capture')return;
+  var d=e.data;if(!d||d.t!==T)return;
+  if(d.k==='mode'){mode=d.mode||'';document.documentElement.style.cursor=mode==='pick'?'crosshair':'';return}
+  if(d.k!=='capture')return;
   var M=window.modernScreenshot;if(!M){send({k:'shot-err',id:d.id,msg:'캡쳐 도구를 불러오지 못했어요.'});return}
-  var de=document.documentElement,full=d.mode==='full',sc=d.scale||2;
-  var W=de.clientWidth||innerWidth,y=full?0:(scrollY||de.scrollTop||0);
-  // 보이는 화면: 맨 위부터 화면 아래 끝까지 그린 뒤 보이는 부분만 잘라 낸다
-  var H=full?Math.min(de.scrollHeight,d.maxH||12000):Math.min(de.scrollHeight,y+innerHeight);
+  var de=document.documentElement,sc=d.scale||2,sy=scrollY||de.scrollTop||0;
+  var W=de.clientWidth||innerWidth;
+  // 자를 칸(페이지 좌표). full = 페이지 전체, view = 보이는 화면, region = 화면에서 고른 칸
+  var cut;
+  if(d.mode==='full')cut={x:0,y:0,w:W,h:Math.min(de.scrollHeight,d.maxH||12000)};
+  else if(d.mode==='region'&&d.rect)cut={x:Math.max(0,d.rect.x),y:sy+Math.max(0,d.rect.y),w:Math.min(d.rect.w,W),h:d.rect.h};
+  else cut={x:0,y:sy,w:W,h:innerHeight};
+  // 맨 위부터 자를 칸 아래 끝까지 그린 뒤 잘라 낸다
+  var H=Math.min(de.scrollHeight,cut.y+cut.h);cut.h=Math.max(1,Math.min(cut.h,H-cut.y));
   var opt={width:W,height:H,scale:sc,backgroundColor:getComputedStyle(document.body).backgroundColor||'#fff',fetchFn:viaProxy,fetch:{requestInit:{cache:'force-cache'}},timeout:20000};
   M.domToCanvas(de,opt).then(function(c){
-    if(!full&&y>0){var o=document.createElement('canvas'),vh=Math.round(Math.min(innerHeight,H-y)*sc);o.width=c.width;o.height=vh;o.getContext('2d').drawImage(c,0,Math.round(y*sc),c.width,vh,0,0,c.width,vh);c=o}
+    if(cut.x||cut.y||cut.w!==W||cut.h!==H){var o=document.createElement('canvas');o.width=Math.round(cut.w*sc);o.height=Math.round(cut.h*sc);o.getContext('2d').drawImage(c,Math.round(cut.x*sc),Math.round(cut.y*sc),o.width,o.height,0,0,o.width,o.height);c=o}
     send({k:'shot',id:d.id,url:c.toDataURL('image/jpeg',0.9),w:c.width,h:c.height});
   }).catch(function(er){send({k:'shot-err',id:d.id,msg:String(er&&er.message||er)})});
 });
@@ -59,6 +89,18 @@ export function siteDoc(html: string, pageUrl: string): string {
     for (const at of [...el.attributes]) {
       const n = at.name.toLowerCase()
       if (n.startsWith('on') || n === 'srcdoc' || n === 'ping' || n === 'formaction') el.removeAttribute(at.name)
+    }
+    // 스크립트가 나타나게 할 예정이던 요소(opacity:0 · visibility:hidden 으로 시작하는 등장 효과)는 바로 보이게
+    const style = el.getAttribute('style')
+    if (style && /opacity\s*:\s*0(?![.\d])|visibility\s*:\s*hidden/i.test(style)) {
+      el.setAttribute(
+        'style',
+        style
+          .replace(/opacity\s*:\s*0(?![.\d])/gi, 'opacity:1')
+          .replace(/visibility\s*:\s*hidden/gi, 'visibility:visible')
+          .replace(/transform\s*:[^;]+/gi, 'transform:none')
+          .replace(/filter\s*:\s*blur\([^)]*\)/gi, 'filter:none'),
+      )
     }
     if (el.tagName === 'IMG') {
       // 늦게 읽는 그림(data-src 등)은 바로 보이게

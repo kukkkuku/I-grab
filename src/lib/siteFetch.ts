@@ -5,7 +5,28 @@ const TIMEOUT_MS = 45000
 
 export class SiteError extends Error {}
 
+/** 그림 주소를 스크립트가 나중에 넣는 사이트(Cosmos 등)인지: 그림 태그는 많은데 주소가 빈 게 절반이 넘으면 */
+function imagesMissing(html: string): boolean {
+  const tags = html.match(/<img\b[^>]*>/gi) ?? []
+  if (tags.length < 4) return false
+  const empty = tags.filter((t) => !/\s(src|srcset|data-src)=["'][^"']/i.test(t)).length
+  return empty / tags.length > 0.5
+}
+
 export async function fetchSiteHtml(url: string, signal?: AbortSignal): Promise<string> {
+  const html = await fetchOnce(url, signal)
+  if (!imagesMissing(html)) return html
+  // 그림이 다 뜰 때까지 기다려 달라고 다시 부탁한다(최대 15초)
+  try {
+    const again = await fetchOnce(url, signal, { 'X-Wait-For-Selector': 'img[src]', 'X-Timeout': '15' })
+    return again
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    return html
+  }
+}
+
+async function fetchOnce(url: string, signal?: AbortSignal, extra?: Record<string, string>): Promise<string> {
   const ac = new AbortController()
   let timedOut = false
   const timer = window.setTimeout(() => {
@@ -16,7 +37,7 @@ export async function fetchSiteHtml(url: string, signal?: AbortSignal): Promise<
   signal?.addEventListener('abort', onAbort)
   let res: Response
   try {
-    res = await fetch(READER + url.trim(), { signal: ac.signal, headers: { 'X-Return-Format': 'html' } })
+    res = await fetch(READER + url.trim(), { signal: ac.signal, headers: { 'X-Return-Format': 'html', ...extra } })
   } catch (e) {
     if (timedOut) throw new SiteError('45초 안에 응답이 없었어요. 다시 불러오거나 Safari로 열어 주세요.')
     if ((e as Error).name === 'AbortError') throw e

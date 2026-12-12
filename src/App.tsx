@@ -22,7 +22,7 @@ type Tab = 'drawer' | 'sites' | 'all'
 const tabFromHash = (): Tab => (location.hash === '#/sites' ? 'sites' : location.hash === '#/all' ? 'all' : 'drawer')
 
 type Modal =
-  | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; siteId?: string }
+  | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; imageUrls?: (string | undefined)[]; siteId?: string }
   | { k: 'edit'; c: Capture }
   | { k: 'site'; site?: Site }
   | { k: 'folder'; folder?: Folder }
@@ -237,7 +237,7 @@ export default function App() {
           onSave={(shots) => {
             const id = browse.id
             setBrowse(null)
-            setModal({ k: 'add', imgs: shots.map((x) => x.blob), pageUrls: shots.map((x) => x.pageUrl), siteId: id })
+            setModal({ k: 'add', imgs: shots.map((x) => x.blob), pageUrls: shots.map((x) => x.pageUrl), imageUrls: shots.map((x) => x.imageUrl), siteId: id })
           }}
         />
       )}
@@ -246,6 +246,7 @@ export default function App() {
         <AddDialog
           initial={modal.imgs}
           pageUrls={modal.pageUrls}
+          imageUrls={modal.imageUrls}
           siteId={modal.siteId}
           folderId={tab === 'drawer' ? openFolder ?? undefined : undefined}
           sites={sites}

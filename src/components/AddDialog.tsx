@@ -13,6 +13,7 @@ import type { Folder, Site } from '../lib/types'
 export default function AddDialog({
   initial,
   pageUrls,
+  imageUrls,
   siteId,
   folderId,
   sites,
@@ -24,6 +25,7 @@ export default function AddDialog({
   initial: Blob[]
   /** 앱 안 브라우저에서 찍은 것: 그림마다 찍은 페이지 주소 */
   pageUrls?: string[]
+  imageUrls?: (string | undefined)[]
   siteId?: string
   folderId?: string
   sites: Site[]
@@ -32,7 +34,7 @@ export default function AddDialog({
   onClose: () => void
   onSaved: (n: number) => void
 }) {
-  const [items, setItems] = useState<{ b: Blob; u?: string }[]>(initial.map((b, i) => ({ b, u: pageUrls?.[i] })))
+  const [items, setItems] = useState<{ b: Blob; u?: string; img?: string }[]>(initial.map((b, i) => ({ b, u: pageUrls?.[i], img: imageUrls?.[i] })))
   const imgs = items.map((x) => x.b)
   const firstUrl = pageUrls?.[0] ?? ''
   const [v, setV] = useState<FieldValues>({ siteId: siteId ?? '', folderId: folderId ?? '', tags: [], memo: '', pageUrl: firstUrl })
@@ -101,6 +103,7 @@ export default function AddDialog({
             siteUrl: site?.url,
             // 주소 칸을 고치지 않았으면 그림마다 찍은 페이지 주소를
             pageUrl: (v.pageUrl === firstUrl && items[i].u ? items[i].u : normalizeUrl(v.pageUrl)) ?? undefined,
+            imageUrl: items[i].img,
             folderId: v.folderId || undefined,
             tags: v.tags,
             memo: v.memo.trim(),

@@ -107,6 +107,16 @@ export default function Viewer({
         <p className="text-sm font-semibold">
           {c.siteName || '사이트 없음'} <span className="font-normal text-white/50">· {fmtDate(c.created)}</span>
         </p>
+        {c.pageUrl && (
+          <a href={c.pageUrl} target="_blank" rel="noopener noreferrer" className="mt-0.5 block truncate text-xs text-sky-300 underline underline-offset-2" data-testid="viewer-url">
+            {c.pageUrl.replace(/^https?:\/\/(www\.)?/, '')}
+          </a>
+        )}
+        {c.imageUrl && (
+          <a href={c.imageUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-[11px] text-white/45 underline underline-offset-2">
+            그림 원본: {c.imageUrl.replace(/^https?:\/\/(www\.)?/, '')}
+          </a>
+        )}
         {c.memo && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-white/80">{c.memo}</p>}
         {c.tags.length > 0 && <p className="mt-1 text-sm text-orange-300">{c.tags.map((t) => `#${t}`).join(' ')}</p>}
         <div className="mt-2 flex">
