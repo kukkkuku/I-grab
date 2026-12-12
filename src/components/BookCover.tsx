@@ -31,7 +31,7 @@ export function NewBookCover() {
   return (
     <div className="flex aspect-[3/4] w-full flex-col items-center justify-center rounded-r-lg rounded-l-sm border-2 border-dashed border-neutral-300 text-neutral-400">
       <span className="text-4xl leading-none">+</span>
-      <span className="mt-1 text-sm font-semibold">새 책</span>
+      <span className="mt-1 text-sm font-semibold">새 스크랩북</span>
     </div>
   )
 }

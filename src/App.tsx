@@ -12,12 +12,12 @@ import SettingsDialog from './components/SettingsDialog'
 import SiteBadge from './components/SiteBadge'
 import BrowserView from './components/BrowserView'
 import BookView from './components/BookView'
-import { listCaptures, listFolders, listSites, purgeOldTrash, putCapture, putFolder, putSite, removeFolder, removeSite, trashCaptures } from './lib/db'
+import { listCaptures, listFolders, listShelves, putShelf, removeShelf, listSites, purgeOldTrash, putCapture, putFolder, putSite, removeFolder, removeSite, trashCaptures } from './lib/db'
 import { fromPasteEvent } from './lib/clipboard'
 import { shareCapture } from './lib/share'
 import { clearVisit, markVisit, readVisit, type Visit } from './lib/visit'
 import { uid } from './lib/util'
-import type { Capture, Folder, Site } from './lib/types'
+import type { Capture, Folder, Shelf, Site } from './lib/types'
 
 type Tab = 'drawer' | 'sites' | 'all'
 const tabFromHash = (): Tab => (location.hash === '#/sites' ? 'sites' : location.hash === '#/all' ? 'all' : 'drawer')
@@ -26,7 +26,8 @@ type Modal =
   | { k: 'add'; imgs: Blob[]; pageUrls?: string[]; imageUrls?: (string | undefined)[]; siteId?: string; folderId?: string }
   | { k: 'edit'; c: Capture }
   | { k: 'site'; site?: Site }
-  | { k: 'folder'; folder?: Folder }
+  | { k: 'folder'; folder?: Folder; shelfId?: string }
+  | { k: 'shelf'; shelf?: Shelf }
   | { k: 'settings' }
   | null
 
@@ -34,6 +35,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [sites, setSites] = useState<Site[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
+  const [shelves, setShelves] = useState<Shelf[]>([])
+  const [openShelf, setOpenShelf] = useState<string | null>(null)
+  /** 스크랩북 표지를 「새 폴더」에 끌어 놓았을 때 */
+  const [pendingBook, setPendingBook] = useState<string | null>(null)
   const [captures, setCaptures] = useState<Capture[]>([])
   const [openFolder, setOpenFolder] = useState<string | null>(null)
   const [siteFilter, setSiteFilter] = useState('')
@@ -44,12 +49,15 @@ export default function App() {
   const [book, setBook] = useState<{ title: string; ids: string[] } | null>(null)
   /** 책 안에서 「사이트에서 담기」를 누르면, 사이트에서 담은 캡쳐를 이 책에 넣는다 */
   const [targetBook, setTargetBook] = useState<string | null>(null)
+  /** 카드를 「새 스크랩북」에 끌어 놓았을 때: 이름을 받은 뒤 그 스크랩북에 넣는다 */
+  const [pendingMove, setPendingMove] = useState<string | null>(null)
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
 
   const reload = useCallback(async () => {
-    const [s, f, c] = await Promise.all([listSites(), listFolders(), listCaptures()])
+    const [s, f, c, sh] = await Promise.all([listSites(), listFolders(), listCaptures(), listShelves()])
     setSites(s)
     setFolders(f)
+    setShelves(sh)
     setCaptures(c)
   }, [])
   useEffect(() => {
@@ -90,7 +98,10 @@ export default function App() {
 
   const go = (t: Tab, keepFolder = false) => {
     setTab(t)
-    if (t === 'drawer' && !keepFolder) setOpenFolder(null)
+    if (t === 'drawer' && !keepFolder) {
+      setOpenFolder(null)
+      setOpenShelf(null)
+    }
     history.replaceState(null, '', t === 'drawer' ? location.pathname + location.search : `#/${t}`)
   }
 
@@ -134,7 +145,7 @@ export default function App() {
     <div className="mx-auto min-h-full max-w-xl overflow-x-hidden px-4 pb-28 md:max-w-3xl lg:max-w-5xl" style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
       <header className="mb-3 flex items-center justify-between gap-2">
         <div role="tablist" className="flex min-w-0 gap-0.5 overflow-x-auto">
-          {tabBtn('drawer', '책장', <Archive size={18} />)}
+          {tabBtn('drawer', '스크랩북', <Archive size={18} />)}
           {tabBtn('sites', '사이트', <Globe size={18} />)}
           {tabBtn('all', '전체', <LayoutGrid size={18} />)}
         </div>
@@ -149,11 +160,39 @@ export default function App() {
           captures={captures}
           openFolder={openFolder}
           setOpenFolder={setOpenFolder}
-          onNewFolder={() => setModal({ k: 'folder' })}
+          shelves={shelves}
+          openShelf={openShelf}
+          setOpenShelf={setOpenShelf}
+          onNewShelf={() => setModal({ k: 'shelf' })}
+          onShelfMenu={(x) => setModal({ k: 'shelf', shelf: x })}
+          onMoveBook={async (f, target) => {
+            if (target === 's:new') {
+              setPendingBook(f.id)
+              setModal({ k: 'shelf' })
+              return
+            }
+            if (!target.startsWith('s:')) return
+            const id = target.slice(2)
+            await putFolder({ ...f, shelfId: id })
+            await reload()
+            setToast({ text: `「${shelves.find((x) => x.id === id)?.name ?? ''}」 폴더에 넣었어요` })
+          }}
+          onNewFolder={(shelfId) => setModal({ k: 'folder', shelfId })}
           onFolderMenu={(f) => setModal({ k: 'folder', folder: f })}
           onOpen={(list, i) => setView({ ids: list.map((c) => c.id), i })}
           onBook={(title, list) => setBook({ title, ids: list.map((c) => c.id) })}
           onAddPhotos={(id) => setModal({ k: 'add', imgs: [], folderId: id })}
+          onMove={async (c, target) => {
+            if (target.startsWith('s:')) return
+            if (target === 'new') {
+              setPendingMove(c.id)
+              setModal({ k: 'folder' })
+              return
+            }
+            await putCapture({ ...c, folderId: target })
+            await reload()
+            setToast({ text: `「${folders.find((f) => f.id === target)?.name ?? ''}」에 넣었어요` })
+          }}
           onAddFromSites={(id) => {
             setTargetBook(id)
             go('sites')
@@ -163,7 +202,7 @@ export default function App() {
       {tab === 'sites' && targetBookName && (
         <div className="mb-3 flex items-center justify-between rounded-xl bg-clay-soft px-3 py-2 text-sm" data-testid="target-book">
           <span>
-            담을 책: <b>{targetBookName}</b>
+            담을 스크랩북: <b>{targetBookName}</b>
           </span>
           <button type="button" onClick={() => setTargetBook(null)} className="text-xs text-neutral-500">
             그만 담기
@@ -335,15 +374,30 @@ export default function App() {
       )}
       {modal?.k === 'folder' && (
         <NameDialog
-          title={modal.folder ? '책 고치기' : '새 책'}
+          title={modal.folder ? '스크랩북 고치기' : '새 스크랩북'}
           initial={modal.folder?.name}
-          onClose={() => setModal(null)}
-          onSave={async (name) => {
-            const f = modal.folder ? { ...modal.folder, name } : { id: uid(), name, created: Date.now() }
+          shelves={shelves}
+          shelfId={modal.folder ? modal.folder.shelfId : modal.shelfId ?? openShelf ?? undefined}
+          removeLabel="스크랩북 지우기"
+          removeNote="스크랩북을 지워도 안의 캡쳐는 지워지지 않고 「스크랩북에 넣지 않은 캡쳐」로 가요."
+          onClose={() => {
+            setModal(null)
+            setPendingMove(null)
+          }}
+          onSave={async (name, shelfId) => {
+            const f = modal.folder ? { ...modal.folder, name, shelfId } : { id: uid(), name, created: Date.now(), shelfId }
             await putFolder(f)
             setModal(null)
+            if (!modal.folder && pendingMove) {
+              const c = captures.find((x) => x.id === pendingMove)
+              if (c) await putCapture({ ...c, folderId: f.id })
+              setPendingMove(null)
+              await reload()
+              setToast({ text: `「${name}」을 만들고 넣었어요` })
+              return
+            }
             await reload()
-            // 새 책은 만들자마자 열어 캡쳐를 담게 한다
+            // 새 스크랩북은 만들자마자 열어 캡쳐를 담게 한다
             if (!modal.folder) setOpenFolder(f.id)
           }}
           onRemove={
@@ -352,6 +406,41 @@ export default function App() {
                   await removeFolder(modal.folder!.id)
                   setModal(null)
                   setOpenFolder(null)
+                  await reload()
+                }
+              : undefined
+          }
+        />
+      )}
+      {modal?.k === 'shelf' && (
+        <NameDialog
+          title={modal.shelf ? '폴더 고치기' : '새 폴더'}
+          initial={modal.shelf?.name}
+          placeholder="예: 회사 업무, 개인 작업"
+          removeLabel="폴더 지우기"
+          removeNote="폴더를 지워도 안의 스크랩북은 지워지지 않고 폴더 밖으로 나와요."
+          onClose={() => {
+            setModal(null)
+            setPendingBook(null)
+          }}
+          onSave={async (name) => {
+            const x = modal.shelf ? { ...modal.shelf, name } : { id: uid(), name, created: Date.now() }
+            await putShelf(x)
+            setModal(null)
+            if (!modal.shelf && pendingBook) {
+              const f = folders.find((y) => y.id === pendingBook)
+              if (f) await putFolder({ ...f, shelfId: x.id })
+              setPendingBook(null)
+              setToast({ text: `「${name}」 폴더를 만들고 넣었어요` })
+            }
+            await reload()
+          }}
+          onRemove={
+            modal.shelf
+              ? async () => {
+                  await removeShelf(modal.shelf!.id)
+                  setModal(null)
+                  setOpenShelf(null)
                   await reload()
                 }
               : undefined

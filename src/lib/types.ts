@@ -12,7 +12,17 @@ export interface Site {
   order: number
 }
 
+/** 스크랩북(캡쳐 모음). 코드에서는 예전 이름 Folder를 그대로 쓴다(저장된 자료와 맞추려고) */
 export interface Folder {
+  id: string
+  name: string
+  created: number
+  /** 이 스크랩북이 들어 있는 폴더 */
+  shelfId?: string
+}
+
+/** 폴더: 스크랩북 여러 권을 묶는 상위 칸 */
+export interface Shelf {
   id: string
   name: string
   created: number

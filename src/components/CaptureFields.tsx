@@ -31,11 +31,11 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
   const input = 'w-full rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-[15px] outline-none focus:border-clay'
   return (
     <div>
-      <label className={label} htmlFor="f-folder">어느 책에 담을까요?</label>
+      <label className={label} htmlFor="f-folder">어느 스크랩북에 담을까요?</label>
       {newFolder === null ? (
         <div className="flex gap-2">
           <select id="f-folder" value={v.folderId} onChange={(e) => set({ ...v, folderId: e.target.value })} className={input} data-testid="field-folder">
-            <option value="">책에 넣지 않음</option>
+            <option value="">스크랩북에 넣지 않음</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -44,7 +44,7 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
           </select>
           {onNewFolder && (
             <button type="button" onClick={() => setNewFolder('')} className="flex-none rounded-xl border border-neutral-300 bg-white px-3 text-sm font-semibold" data-testid="field-new-folder">
-              + 새 책
+              + 새로
             </button>
           )}
         </div>
@@ -60,7 +60,7 @@ export default function CaptureFields({ v, set, sites, folders, allTags, onNewFo
                 void makeFolder()
               }
             }}
-            placeholder="새 책 이름"
+            placeholder="새 스크랩북 이름"
             className={input}
             data-testid="field-new-folder-name"
           />
