@@ -3,7 +3,10 @@ import SwiftData
 
 /// 담은 캡쳐 저장: 스크랩북을 고르지 않으면 사이트 이름으로 새 스크랩북을 만든다
 struct SaveSheet: View {
-    let shots: [Shot]
+    /// 여기서 뺀 그림은 「계속 담기」로 돌아가도 빠져 있다
+    @Binding var shots: [Shot]
+    /// 아직 받고 있는 그림 수. 다 받을 때까지 저장을 기다린다
+    var receiving = 0
     let site: SiteItem
     let initialBook: Scrapbook?
     let onDone: (Scrapbook?) -> Void
@@ -16,9 +19,6 @@ struct SaveSheet: View {
     @State private var bookUID = ""
     @State private var memo = ""
     @State private var tagText = ""
-    @State private var removed: Set<UUID> = []
-
-    private var kept: [Shot] { shots.filter { !removed.contains($0.id) } }
 
     var body: some View {
         NavigationStack {
@@ -26,11 +26,12 @@ struct SaveSheet: View {
                 Section {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(kept) { s in
+                            ForEach(shots) { s in
                                 Image(uiImage: s.image).resizable().scaledToFill()
                                     .frame(width: 96, height: 128).clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .allowsHitTesting(false) // 잘려 안 보이는 부분이 옆 그림의 빼기 버튼을 덮지 않게
                                     .overlay(alignment: .topTrailing) {
-                                        Button { removed.insert(s.id) } label: {
+                                        Button { shots.removeAll { $0.id == s.id } } label: {
                                             Image(systemName: "xmark.circle.fill").font(.title3).foregroundStyle(.white, .black.opacity(0.6))
                                         }
                                         .padding(4)
@@ -58,7 +59,7 @@ struct SaveSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("계속 담기") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("\(kept.count)장 저장") { save() }.disabled(kept.isEmpty)
+                    Button("\(shots.count)장 저장") { save() }.disabled(shots.isEmpty || receiving > 0)
                 }
             }
             .onAppear { bookUID = initialBook?.uid ?? "" }
@@ -77,7 +78,7 @@ struct SaveSheet: View {
         }
         let tags = Array(Set(tagText.split(whereSeparator: { $0 == " " || $0 == "," || $0 == "#" }).map(String.init))).sorted()
         let base = Date()
-        for (i, s) in kept.enumerated() {
+        for (i, s) in shots.enumerated() {
             let c = Capture(image: s.image, siteName: site.name, siteURL: site.url, pageURL: s.pageURL, imageURL: s.imageURL, scrapbook: target)
             c.memo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
             c.tags = tags

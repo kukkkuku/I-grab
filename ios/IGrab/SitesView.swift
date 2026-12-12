@@ -65,7 +65,7 @@ struct SitesView: View {
 
     private func row(_ s: SiteItem) -> some View {
         let n = captures.filter { $0.siteName == s.name }.count
-        return HStack(spacing: 12) {
+        return HStack(spacing: 0) {
             Button { state.browsing = s } label: {
                 HStack(spacing: 12) {
                     Text(String(s.name.replacingOccurrences(of: "The ", with: "").prefix(1)).uppercased())
@@ -77,22 +77,23 @@ struct SitesView: View {
                             .font(.caption).lineLimit(1)
                     }
                     Spacer(minLength: 0)
+                    if n > 0 {
+                        Text("\(n)장").font(.caption.bold()).foregroundStyle(Theme.clay)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Theme.claySoft))
+                    }
                 }
+                .padding(.vertical, 12).padding(.leading, 12)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if n > 0 {
-                Text("\(n)장").font(.caption.bold()).foregroundStyle(Theme.clay)
-                    .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(Theme.claySoft))
-            }
             Menu {
                 Button("고치기", systemImage: "pencil") { editing = s }
                 Button("Safari로 열기", systemImage: "safari") { if let u = URL(string: s.url) { UIApplication.shared.open(u) } }
                 Button(s.builtin ? "목록에서 숨기기" : "지우기", systemImage: "trash", role: .destructive) {
                     if s.builtin { s.hidden = true } else { context.delete(s) }
                 }
-            } label: { Image(systemName: "ellipsis").frame(width: 30, height: 30).foregroundStyle(.secondary) }
+            } label: { Image(systemName: "ellipsis").frame(width: 54, height: 44).contentShape(Rectangle()).foregroundStyle(.secondary) }
         }
-        .padding(12)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.white))
     }
 }

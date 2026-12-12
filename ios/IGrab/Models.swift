@@ -33,6 +33,18 @@ final class Scrapbook {
         self.shelf = shelf
     }
 
+    /// 스크랩북을 지운다. withCaptures가 아니면 캡쳐는 스크랩북 밖에 남는다
+    func delete(in context: ModelContext, state: AppState, withCaptures: Bool) {
+        if state.targetBook?.uid == uid { state.targetBook = nil }
+        let title = name
+        let items = captures ?? []
+        for c in items {
+            if withCaptures { context.delete(c) } else { c.scrapbook = nil }
+        }
+        context.delete(self)
+        state.show("「\(title)」 스크랩북\(withCaptures && !items.isEmpty ? "과 캡쳐 \(items.count)장" : "")을 지웠어요")
+    }
+
     /// 최근에 담은 것부터
     var sortedCaptures: [Capture] {
         (captures ?? []).sorted { $0.createdAt > $1.createdAt }

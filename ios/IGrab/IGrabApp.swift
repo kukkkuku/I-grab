@@ -40,7 +40,7 @@ enum Theme {
     static func pastel(_ s: String) -> Color { pastels[hash(s) % pastels.count] }
 }
 
-/// 처음부터 들어 있는 사이트(웹 버전과 같은 목록)
+/// 처음부터 들어 있는 사이트(웹 버전 목록 + Pinterest부터는 앱에만 있음)
 enum BuiltinSites {
     static let list: [(key: String, name: String, url: String, category: String, note: String)] = [
         ("cosmos", "Cosmos", "https://www.cosmos.so/", "고감도 이미지", "취향 좋은 이미지를 모아 무드보드 만들기"),
@@ -53,6 +53,13 @@ enum BuiltinSites {
         ("mobbin", "Mobbin", "https://mobbin.com/", "앱 UI", "실제 앱 화면 · 흐름 모음"),
         ("awwwards", "Awwwards", "https://www.awwwards.com/", "웹 디자인", "웹 디자인 어워드 · 오늘의 사이트"),
         ("arena", "Are.na", "https://www.are.na/", "고감도 이미지", "링크 · 이미지를 채널로 모으는 리서치 도구"),
+        ("pinterest", "Pinterest", "https://www.pinterest.com/ideas/", "고감도 이미지", "주제별로 이미지를 찾아 모으기"),
+        ("fontsinuse", "Fonts In Use", "https://fontsinuse.com/", "타이포그래피", "실제 작업에 쓰인 서체 모음"),
+        ("notefolio", "노트폴리오", "https://notefolio.net/", "국내 작업", "국내 디자이너 포트폴리오"),
+        ("logobook", "Logobook", "https://logobook.com/", "로고", "글자 · 동물 · 자연 등 모양별 로고"),
+        ("bpando", "BP&O", "https://bpando.org/", "브랜딩", "브랜드 · 패키지 사례와 해설"),
+        ("recent", "Recent", "https://recent.design/", "웹 디자인", "매일 골라 올리는 웹 · UI · 브랜딩"),
+        ("designspiration", "Designspiration", "https://www.designspiration.com/", "고감도 이미지", "색으로도 찾는 디자인 이미지"),
     ]
 
     /// 저장소에 없는 내장 사이트를 넣는다(사용자가 고친 값은 그대로)

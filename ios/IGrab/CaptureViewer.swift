@@ -9,6 +9,8 @@ struct CaptureViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var editing: Capture?
+    @State private var deleting: Capture?
+    @State private var infoHeight: CGFloat = 0
 
     init(captures: [Capture], index: Int) {
         self.captures = captures
@@ -20,29 +22,41 @@ struct CaptureViewer: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $index) {
                 ForEach(Array(captures.enumerated()), id: \.element.uid) { i, c in
-                    ScrollView {
-                        if let img = c.fullImage ?? c.thumbImage {
-                            Image(uiImage: img).resizable().scaledToFit()
-                        }
-                    }
-                    .tag(i)
+                    ZoomableImage(capture: c, topInset: 60, bottomInset: infoHeight)
+                        .tag(i)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             VStack {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "xmark").font(.title3).padding(12) }
+                    Button { dismiss() } label: { 
+                        Image(systemName: "xmark").font(.body.weight(.bold))
+                            .frame(width: 44, height: 44).background(Circle().fill(.black.opacity(0.6)))
+                    }
+                    .accessibilityLabel("닫기")
                     Spacer()
-                    Text("\(index + 1) / \(captures.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.7))
+                    Text("\(index + 1) / \(captures.count)").font(.subheadline.monospacedDigit())
+                        .padding(.horizontal, 12).padding(.vertical, 6).background(Capsule().fill(.black.opacity(0.6)))
                     Spacer()
                     Color.clear.frame(width: 44, height: 44)
                 }
                 .foregroundStyle(.white)
+                .padding(.horizontal, 12).padding(.top, 4)
                 Spacer()
-                if captures.indices.contains(index) { info(captures[index]) }
+                if captures.indices.contains(index) {
+                    info(captures[index])
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { infoHeight = $0 }
+                }
             }
         }
         .sheet(item: $editing) { c in EditCaptureSheet(capture: c) }
+        .alert("이 캡쳐를 지울까요?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { c in
+            Button("지우기", role: .destructive) {
+                context.delete(c)
+                dismiss()
+            }
+            Button("취소", role: .cancel) {}
+        } message: { _ in Text("지우면 되돌릴 수 없어요.") }
     }
 
     @ViewBuilder
@@ -62,17 +76,14 @@ struct CaptureViewer: View {
                     }
                 }
                 Button { editing = c } label: { action("고치기", "pencil") }
-                Button(role: .destructive) {
-                    context.delete(c)
-                    dismiss()
-                } label: { action("지우기", "trash") }
+                Button(role: .destructive) { deleting = c } label: { action("지우기", "trash") }
             }
             .padding(.top, 6)
         }
         .foregroundStyle(.white)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: .center))
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25)))
     }
 
     private func action(_ t: String, _ icon: String) -> some View {
@@ -82,6 +93,79 @@ struct CaptureViewer: View {
         }
         .frame(maxWidth: .infinity)
         .foregroundStyle(.white.opacity(0.9))
+    }
+}
+
+/// 두 손가락(또는 두 번 누르기)으로 확대하는 그림. 화면보다 작으면 가운데, 길면 위에서부터 스크롤
+struct ZoomableImage: UIViewRepresentable {
+    let capture: Capture
+    let topInset: CGFloat
+    let bottomInset: CGFloat
+
+    func makeUIView(context: Context) -> ZoomScrollView {
+        ZoomScrollView(image: capture.fullImage ?? capture.thumbImage)
+    }
+
+    func updateUIView(_ v: ZoomScrollView, context: Context) {
+        v.setBars(top: topInset, bottom: bottomInset)
+    }
+}
+
+final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
+    private let imageView: UIImageView
+    private var bars = UIEdgeInsets.zero
+    private var fittedWidth: CGFloat = 0
+
+    init(image: UIImage?) {
+        imageView = UIImageView(image: image)
+        super.init(frame: .zero)
+        delegate = self
+        maximumZoomScale = 5
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        contentInsetAdjustmentBehavior = .never
+        addSubview(imageView)
+        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        double.numberOfTapsRequired = 2
+        addGestureRecognizer(double)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setBars(top: CGFloat, bottom: CGFloat) {
+        let new = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        guard new != bars else { return }
+        bars = new
+        fittedWidth = 0
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // 처음 · 화면을 돌렸을 때만 가로에 맞춰 다시 놓는다
+        guard bounds.width > 0, bounds.width != fittedWidth, let size = imageView.image?.size, size.width > 0 else { return }
+        fittedWidth = bounds.width
+        zoomScale = 1
+        imageView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.width * size.height / size.width)
+        contentSize = imageView.frame.size
+        center()
+        contentOffset = CGPoint(x: 0, y: -contentInset.top)
+    }
+
+    /// 위 · 아래 막대 사이에서 남는 자리를 반씩 나눠 가운데 놓는다
+    private func center() {
+        let free = max(0, bounds.height - bars.top - bars.bottom - contentSize.height)
+        contentInset = UIEdgeInsets(top: bars.top + free / 2, left: 0, bottom: bars.bottom + free / 2, right: 0)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { center() }
+
+    @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
+        if zoomScale > 1 { setZoomScale(1, animated: true); return }
+        let p = g.location(in: imageView)
+        let w = bounds.width / 2.5, h = bounds.height / 2.5
+        zoom(to: CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h), animated: true)
     }
 }
 

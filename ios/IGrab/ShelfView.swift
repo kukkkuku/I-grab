@@ -5,6 +5,9 @@ import SwiftData
 struct ShelfView: View {
     var shelf: Shelf? = nil
 
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// 아이패드처럼 넓은 화면
+    private var wide: Bool { sizeClass == .regular }
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var state
     @Query(sort: \Shelf.createdAt) private var shelves: [Shelf]
@@ -17,6 +20,7 @@ struct ShelfView: View {
     @State private var selected: [String] = []
     @State private var dropTarget: String?
     @State private var addingPhotos: Scrapbook?
+    @State private var deletingBook: Scrapbook?
 
     enum SheetKind: Identifiable {
         case newShelf, newBook, editShelf(Shelf), editBook(Scrapbook), merge([Scrapbook]), newBookFor(Capture), newShelfFor(Scrapbook)
@@ -68,6 +72,7 @@ struct ShelfView: View {
             if selecting { mergeBar }
         }
         .sheet(item: $sheet) { kind in sheetView(kind) }
+        .confirmDeleteBook($deletingBook) { $0.delete(in: context, state: state, withCaptures: $1) }
         .sheet(item: $addingPhotos) { b in
             AddPhotosSheet(book: b)
         }
@@ -78,7 +83,7 @@ struct ShelfView: View {
     private var foldersSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("폴더").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 110 : 80), spacing: 8)], spacing: 8) {
                 ForEach(shelves, id: \.uid) { s in
                     NavigationLink { ShelfView(shelf: s) } label: {
                         ShelfIcon(shelf: s, highlighted: dropTarget == "s:" + s.uid)
@@ -129,7 +134,7 @@ struct ShelfView: View {
                     .background(RoundedRectangle(cornerRadius: 10).fill(Theme.claySoft))
             }
             if mode == "cover" {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 150 : 104), spacing: wide ? 18 : 12)], spacing: wide ? 22 : 16) {
                     ForEach(booksHere, id: \.uid) { b in bookItem(b) { BookCover(book: b, highlighted: dropTarget == b.uid) } }
                     if !selecting { newBookButton(cover: true) }
                 }
@@ -165,25 +170,43 @@ struct ShelfView: View {
             NavigationLink { ScrapbookView(book: b) } label: { content }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    Button("이름 · 폴더 바꾸기", systemImage: "pencil") { sheet = .editBook(b) }
-                    Button("스크랩북 지우기", systemImage: "trash", role: .destructive) { deleteBook(b) }
+                    BookMenuItems(onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
                 }
                 .draggable(DragItem.book(b.uid)) { BookCover(book: b).frame(width: 90) }
                 .dropDestination(for: String.self) { items, _ in
                     moveCaptures(items, to: b)
                 } isTargeted: { on in dropTarget = on ? b.uid : (dropTarget == b.uid ? nil : dropTarget) }
+                .overlay(alignment: mode == "cover" ? .topTrailing : .trailing) { bookMenu(b) }
         }
+    }
+
+    private func bookMenu(_ b: Scrapbook) -> some View {
+        Menu {
+            BookMenuItems(onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
+        } label: {
+            Image(systemName: "ellipsis").font(.footnote.weight(.bold))
+                .foregroundStyle(mode == "cover" ? Color.white : Color.secondary)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(mode == "cover" ? Color.black.opacity(0.5) : Color.clear))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("「\(b.name)」 더 보기")
     }
 
     private func newBookButton(cover: Bool) -> some View {
         Button { sheet = .newBook } label: {
             Group {
                 if cover {
-                    VStack(spacing: 4) {
-                        Image(systemName: "plus").font(.title)
-                        Text("새 스크랩북").font(.caption.weight(.semibold))
-                    }
-                    .frame(maxWidth: .infinity).aspectRatio(3.0 / 4.0, contentMode: .fit)
+                    // 스크랩북이 하나도 없을 때도 표지와 같은 크기로 보이게 칸을 먼저 잡는다
+                    Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
+                        .overlay {
+                            VStack(spacing: 4) {
+                                Image(systemName: "plus").font(.title)
+                                Text("새 스크랩북").font(.caption.weight(.semibold))
+                            }
+                        }
+                        .contentShape(Rectangle())
                 } else {
                     Text("+ 새 스크랩북").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 16)
                 }
@@ -244,10 +267,9 @@ struct ShelfView: View {
                 state.show("「\(name)」을 만들고 넣었어요")
             }
         case .editShelf(let s):
-            NameSheet(title: "폴더 고치기", name: s.name, removeLabel: "폴더 지우기(스크랩북은 남아요)", onRemove: { context.delete(s) }) { name, _ in s.name = name }
+            NameSheet(title: "폴더 고치기", name: s.name, removeLabel: "폴더 지우기(스크랩북은 남아요)", removeMessage: "안에 든 스크랩북은 폴더 밖으로 나와요.", onRemove: { context.delete(s) }) { name, _ in s.name = name }
         case .editBook(let b):
-            NameSheet(title: "스크랩북 고치기", name: b.name, shelves: shelves, shelfUID: b.shelf?.uid, showShelfPicker: true,
-                      removeLabel: "스크랩북 지우기(캡쳐는 남아요)", onRemove: { deleteBook(b) }) { name, shelfUID in
+            NameSheet(title: "스크랩북 고치기", name: b.name, shelves: shelves, shelfUID: b.shelf?.uid, showShelfPicker: true) { name, shelfUID in
                 b.name = name
                 b.shelf = shelves.first { $0.uid == shelfUID }
             }
@@ -283,10 +305,5 @@ struct ShelfView: View {
         for b in found { b.shelf = s }
         state.show("「\(s.name)」 폴더에 넣었어요")
         return true
-    }
-
-    private func deleteBook(_ b: Scrapbook) {
-        for c in b.captures ?? [] { c.scrapbook = nil }
-        context.delete(b)
     }
 }

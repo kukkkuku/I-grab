@@ -33,6 +33,7 @@ struct CaptureCard: View {
         }
         .background(Color.white)
         .clipShape(RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.06)))
     }
 }
@@ -79,17 +80,33 @@ struct BookCover: View {
 
     var body: some View {
         let items = book.sortedCaptures
-        ZStack(alignment: .bottomLeading) {
-            Theme.pastel(book.name)
-            if let img = items.first?.thumbImage {
-                Image(uiImage: img).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .clipped()
+        // 크기는 바탕색이 정하고 그림은 그 위에 얹는다(가로로 긴 그림이 표지를 늘리지 않게)
+        Theme.pastel(book.name)
+            .aspectRatio(3.0 / 4.0, contentMode: .fit)
+            .overlay(alignment: .top) {
+                if let img = items.first?.thumbImage {
+                    Image(uiImage: img).resizable().scaledToFill()
+                }
             }
+            .clipped()
+            .overlay { coverText(count: items.count) }
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 9, topTrailingRadius: 9))
+            .contentShape(Rectangle())
+            .shadow(color: .black.opacity(0.18), radius: 5, x: 2, y: 3)
+            .overlay(
+                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 9, topTrailingRadius: 9)
+                    .stroke(Theme.clay, lineWidth: highlighted ? 4 : 0)
+            )
+            .scaleEffect(highlighted ? 1.05 : 1)
+            .animation(.easeOut(duration: 0.15), value: highlighted)
+    }
+
+    private func coverText(count: Int) -> some View {
+        ZStack(alignment: .bottomLeading) {
             LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 1) {
                 Text(book.name).font(.subheadline.weight(.bold)).foregroundStyle(.white).lineLimit(2)
-                Text("\(items.count)장").font(.caption2).foregroundStyle(.white.opacity(0.8))
+                Text("\(count)장").font(.caption2).foregroundStyle(.white.opacity(0.8))
             }
             .padding(.leading, 14).padding([.trailing, .bottom], 8)
             HStack(spacing: 0) {
@@ -98,15 +115,6 @@ struct BookCover: View {
                 Spacer()
             }
         }
-        .aspectRatio(3.0 / 4.0, contentMode: .fit)
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 9, topTrailingRadius: 9))
-        .shadow(color: .black.opacity(0.18), radius: 5, x: 2, y: 3)
-        .overlay(
-            UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 9, topTrailingRadius: 9)
-                .stroke(Theme.clay, lineWidth: highlighted ? 4 : 0)
-        )
-        .scaleEffect(highlighted ? 1.05 : 1)
-        .animation(.easeOut(duration: 0.15), value: highlighted)
     }
 }
 
@@ -137,7 +145,7 @@ struct BookRow: View {
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .background(Capsule().fill(Theme.claySoft))
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 36) // 오른쪽 ⋯ 버튼 자리
         }
         .padding(8)
         .background(Theme.paper)
@@ -169,6 +177,38 @@ struct ShelfIcon: View {
     }
 }
 
+/// 스크랩북 ⋯ 메뉴에 들어가는 항목(목록 · 꾹 누르기 · 스크랩북 안에서 같이 쓴다)
+struct BookMenuItems: View {
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Button("이름 · 폴더 바꾸기", systemImage: "pencil", action: onEdit)
+        Button("스크랩북 지우기", systemImage: "trash", role: .destructive, action: onDelete)
+    }
+}
+
+extension View {
+    /// 스크랩북을 지우기 전에 묻는다. onDelete의 두 번째 값이 true면 캡쳐까지 지운다
+    func confirmDeleteBook(_ book: Binding<Scrapbook?>, onDelete: @escaping (Scrapbook, Bool) -> Void) -> some View {
+        alert("「\(book.wrappedValue?.name ?? "")」 스크랩북을 지울까요?",
+              isPresented: Binding(get: { book.wrappedValue != nil }, set: { if !$0 { book.wrappedValue = nil } }),
+              presenting: book.wrappedValue) { b in
+            let n = (b.captures ?? []).count
+            if n == 0 {
+                Button("지우기", role: .destructive) { onDelete(b, false) }
+            } else {
+                Button("스크랩북만 지우기") { onDelete(b, false) }
+                Button("캡쳐 \(n)장까지 모두 지우기", role: .destructive) { onDelete(b, true) }
+            }
+            Button("취소", role: .cancel) {}
+        } message: { b in
+            let n = (b.captures ?? []).count
+            Text(n == 0 ? "빈 스크랩북이에요." : "스크랩북만 지우면 캡쳐 \(n)장은 「스크랩북에 넣지 않은 캡쳐」로 남아요. 캡쳐까지 지우면 되돌릴 수 없어요.")
+        }
+    }
+}
+
 /// 이름 받기 창(새 폴더 · 새 스크랩북 · 이름 바꾸기 · 합치기)
 struct NameSheet: View {
     let title: String
@@ -177,9 +217,11 @@ struct NameSheet: View {
     @State var shelfUID: String? = nil
     var showShelfPicker = false
     var removeLabel: String? = nil
+    var removeMessage = ""
     var onRemove: (() -> Void)? = nil
     let onSave: (String, String?) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingRemove = false
 
     var body: some View {
         NavigationStack {
@@ -193,10 +235,14 @@ struct NameSheet: View {
                 }
                 if let removeLabel, let onRemove {
                     Section {
-                        Button(removeLabel, role: .destructive) {
-                            onRemove()
-                            dismiss()
-                        }
+                        Button(removeLabel, role: .destructive) { confirmingRemove = true }
+                            .alert("정말 지울까요?", isPresented: $confirmingRemove) {
+                                Button("지우기", role: .destructive) {
+                                    onRemove()
+                                    dismiss()
+                                }
+                                Button("취소", role: .cancel) {}
+                            } message: { Text(removeMessage) }
                     }
                 }
             }

@@ -7,8 +7,19 @@ import UIKit
 struct ScrapbookView: View {
     @Bindable var book: Scrapbook
     @Environment(AppState.self) private var state
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// 아이패드처럼 넓은 화면
+    private var wide: Bool { sizeClass == .regular }
+    @Query(sort: \Shelf.createdAt) private var shelves: [Shelf]
     @AppStorage("bookMode") private var mode = "flip"
     @State private var addingPhotos = false
+    @State private var editing = false
+    @State private var confirming: Scrapbook?
+    /// 지우기로 정한 뒤 화면을 빠져나가면 지운다(보이는 동안 지우면 빈 자료를 그리게 된다)
+    @State private var deleteOnExit = false
+    @State private var deleteCaptures = false
 
     var body: some View {
         let items = book.sortedCaptures
@@ -43,8 +54,12 @@ struct ScrapbookView: View {
                     .frame(maxWidth: .infinity).padding(.top, 30)
                 } else if mode == "flip" {
                     BookPager(title: book.name, captures: items)
-                        .frame(height: 560)
+                        .id(book.name) // 이름을 바꾸면 표지도 새로 그린다
+                        .aspectRatio(wide ? 0.72 : nil, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 20))
+                        .frame(maxWidth: .infinity)
+                        // 아이패드에서는 화면 높이에 맞춰 크게, 책 비율로 보여 준다
+                        .containerRelativeFrame(.vertical) { h, _ in wide ? min(max(h - 140, 480), 960) : 560 }
                 } else {
                     CaptureGrid(captures: items)
                 }
@@ -54,7 +69,29 @@ struct ScrapbookView: View {
         .background(Theme.bg)
         .navigationTitle(book.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    BookMenuItems(onEdit: { editing = true }, onDelete: { confirming = book })
+                } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("스크랩북 더 보기")
+            }
+        }
         .sheet(isPresented: $addingPhotos) { AddPhotosSheet(book: book) }
+        .sheet(isPresented: $editing) {
+            NameSheet(title: "스크랩북 고치기", name: book.name, shelves: shelves, shelfUID: book.shelf?.uid, showShelfPicker: true) { name, shelfUID in
+                book.name = name
+                book.shelf = shelves.first { $0.uid == shelfUID }
+            }
+        }
+        .confirmDeleteBook($confirming) { _, withCaptures in
+            deleteCaptures = withCaptures
+            deleteOnExit = true
+            dismiss()
+        }
+        .onDisappear {
+            if deleteOnExit { book.delete(in: context, state: state, withCaptures: deleteCaptures) }
+        }
     }
 }
 
@@ -113,6 +150,10 @@ struct BookCoverPage: View {
     let captures: [Capture]
 
     var body: some View {
+        GeometryReader { geo in page(gridWidth: geo.size.height * 0.5) }
+    }
+
+    private func page(gridWidth: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 ForEach(captures.prefix(4), id: \.uid) { c in
@@ -123,6 +164,7 @@ struct BookCoverPage: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
             }
+            .frame(maxWidth: gridWidth)
             Spacer()
             Text("I-grab 레퍼런스").font(.subheadline.weight(.semibold)).foregroundStyle(Color.orange)
             Text(title).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
