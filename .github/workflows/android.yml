@@ -30,11 +30,25 @@ jobs:
         with:
           gradle-version: "8.13"
       - name: Build
-        run: gradle assembleRelease --no-daemon --console=plain
+        env:
+          KEY: ${{ secrets.IGRAB_KEY }}
+          IGRAB_KEY_PASSWORD: ${{ secrets.IGRAB_KEY_PASSWORD }}
+          IGRAB_KEY_FILE: ${{ runner.temp }}/igrab.p12
+        run: |
+          test -n "$KEY"
+          printf %s "$KEY" | base64 -d > "$IGRAB_KEY_FILE"
+          gradle assembleRelease --no-daemon --console=plain
+          rm "$IGRAB_KEY_FILE"
+          $ANDROID_HOME/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+      # 공개 저장소의 빌드 결과는 누구나 받을 수 있어서 잠가서 올린다
+      - name: Lock APK
+        env:
+          IGRAB_KEY_PASSWORD: ${{ secrets.IGRAB_KEY_PASSWORD }}
+        run: openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass env:IGRAB_KEY_PASSWORD -in app/build/outputs/apk/release/app-release.apk -out apk.enc
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: apk-locked
+          path: android/apk.enc
       - name: Turn on KVM
         working-directory: /
         run: |
