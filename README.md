@@ -101,8 +101,10 @@ npm run build      # dist/
 맥에 안드로이드 도구를 설치하지 않는다. `android/`를 고쳐 올리면 깃허브(`.github/workflows/android.yml`)가 APK를 만들고,
 가상 폰에서 `android/ci/check.py`로 직접 눌러 본 뒤 화면 사진(`shots`)을 남긴다.
 
+서명 열쇠는 깃허브 비밀 값(`IGRAB_KEY`, `IGRAB_KEY_PASSWORD`)에 있고, 만든 APK는 같은 암호로 잠가 올린다(`apk-locked`).
+
 ### 알아둘 점
 
 - PC 화면으로 바꿀 때 `reload()`를 쓰면 앞의 확대 비율이 남아 오른쪽이 잘린다. 주소를 다시 열어야 한다
-- 가상 폰에서 Are.na를 열면 가상 폰이 통째로 꺼진다(원인 모름). 실제 폰에서 확인이 필요하다
+- 긴 확인 끝에 Are.na를 열 때 가상 폰이 통째로 꺼진 적이 두 번 있다. Are.na만 따로 열면 괜찮다(원인 모름)
 - 깃허브 서버에서는 봇 확인(Cloudflare)에 막히는 사이트가 있어 위키백과로 확인한다

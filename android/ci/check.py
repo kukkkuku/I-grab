@@ -276,7 +276,7 @@ try:
     press("메뉴")
     shot("site-menu")
     press("사이트 닫기")
-    for name in ("Cosmos", "노트폴리오"):
+    for name in ("Cosmos", "노트폴리오", "Are.na"):
         for _ in range(4):
             if find(name, wait=1):
                 break
@@ -284,34 +284,10 @@ try:
         press(name, exact=True)
         time.sleep(15)
         shot("site-" + name)
+        print(name, adb("get-state").strip() or "가상 폰 꺼짐", adb("shell", f"dumpsys meminfo {PKG} | grep 'TOTAL PSS'").strip(), flush=True)
         press("메뉴")
         press("사이트 닫기")
 
-    # Are.na에서 가상 폰이 통째로 꺼진 적이 있어, 꺼지더라도 기록이 남게 하고 크롬과 앱으로 같은 주소를 연다
-    rec = subprocess.Popen(["adb", "logcat", "-v", "time"], stdout=open(f"{OUT}/log-arena.txt", "wb"))
-    URL = "https://www.are.na/explore"
-    adb("shell", "echo 'chrome --disable-fre --no-first-run' > /data/local/tmp/chrome-command-line")
-    adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome")
-    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", URL, "com.android.chrome")
-    time.sleep(10)
-    if find("No thanks", wait=5):
-        press("No thanks")
-    for k in range(3):
-        time.sleep(8)
-        shot(f"arena-chrome-{k}")
-    print("크롬:", adb("get-state").strip() or "꺼짐", flush=True)
-    adb("shell", "am", "force-stop", "com.android.chrome")
-    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-    time.sleep(3)
-    press("사이트")
-    press("주소를 넣으세요")
-    adb("shell", "input", "text", URL)
-    press("열기")
-    for k in range(6):
-        time.sleep(4)
-        shot(f"arena-app-{k}")
-        print("앱:", k, adb("get-state").strip() or "꺼짐", adb("shell", "dumpsys meminfo | grep -E 'Free RAM|igrab|sandboxed' | head -5"), flush=True)
-    rec.terminate()
 except Exception as e:
     # 무거운 사이트에서 가상 폰이 꺼지는 일이 있다. 앞의 확인은 이미 끝났다
     print("사이트 확인이 중간에 끊김:", e)
