@@ -49,6 +49,8 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: false
+          ram-size: 4096M
+          heap-size: 512M
           working-directory: android
           script: |
             adb shell settings put system system_locales ko-KR

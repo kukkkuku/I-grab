@@ -186,7 +186,8 @@ class WebStore(private val context: Context) {
     /** PC 화면: PC 크롬으로 보이게 하고 폭을 넓게 편다 */
     fun switchDesktop() {
         useDesktop(!desktop)
-        web.reload()
+        // reload()는 앞서 보던 확대 비율을 되살려 PC 화면의 오른쪽이 잘린다
+        web.loadUrl(url.ifEmpty { return })
     }
 
     private fun useDesktop(on: Boolean) {
@@ -287,7 +288,7 @@ private object Js {
     /** 폭을 1280으로 펼쳐 화면에 맞게 줄여 보여 준다. 사이트가 휴대폰 폭으로 되돌려도 다시 맞춘다 */
     const val wide = """(function(){
       if(window.top!==window)return;
-      var want='width=1280';
+      var want='width=1280,initial-scale='+(screen.width/1280);
       function fix(){
         if(!document.head)return;
         var all=document.querySelectorAll('meta[name="viewport" i]');

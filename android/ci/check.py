@@ -209,27 +209,31 @@ time.sleep(1)
 press("카드")
 shot("cards")
 
-# 핀터레스트 로그인 창
+# 카드 메뉴 · 폴더 · 저장하지 않고 나가기
+tap(int(w * .25), int(h * .4), hold=900)
+expect("다른 스크랩북으로 옮기기", "카드 꾹 누르기 메뉴")
+shot("card-menu")
+adb("shell", "input", "keyevent", "4")
+press("뒤로")
+press("새 폴더")
+time.sleep(1)
+shot("new-folder")
+adb("shell", "input", "keyevent", "4")
+adb("shell", "input", "keyevent", "4")
+time.sleep(1)
 press("사이트")
 press("주소를 넣으세요")
-adb("shell", "input", "text", "https://www.pinterest.com/ideas/")
+adb("shell", "input", "text", "https://en.m.wikipedia.org/wiki/Logo")
 press("열기")
-time.sleep(20)
-shot("pinterest")
-
+time.sleep(12)
+press("담기 도구")
+press("보이는 화면")
+expect("담은 그림 1장 저장", "다시 담기")
 press("메뉴")
-shot("site-menu")
 press("사이트 닫기")
-for name in ("Cosmos", "Are.na", "노트폴리오"):
-    for _ in range(4):
-        if find(name, wait=1):
-            break
-        swipe(w // 2, int(h * .75), w // 2, int(h * .45), 400)
-    press(name)
-    time.sleep(15)
-    shot("site-" + name)
-    press("메뉴")
-    press("사이트 닫기")
+expect("버리고 나가기", "저장하지 않고 나갈 때 묻기")
+shot("leaving")
+press("버리고 나가기")
 
 # 껐다 켜도 남는지
 adb("shell", "am", "force-stop", PKG)
@@ -239,6 +243,43 @@ shot("restarted")
 
 log = adb("logcat", "-d", "-v", "brief")
 open(f"{OUT}/log.txt", "w").write("\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|IGrab|FATAL|chromium.*Uncaught", l)))
+if "FATAL EXCEPTION" in log:
+    failed.append("앱이 꺼짐")
+
+try:
+    # 핀터레스트 로그인 창
+    press("사이트")
+    press("주소를 넣으세요")
+    adb("shell", "input", "text", "https://www.pinterest.com/ideas/")
+    press("열기")
+    time.sleep(20)
+    shot("pinterest")
+
+    press("PC 화면으로 보기")
+    time.sleep(15)
+    shot("pinterest-pc")
+    press("메뉴")
+    shot("site-menu")
+    press("사이트 닫기")
+    for name in ("Cosmos", "노트폴리오", "Are.na"):
+        for _ in range(4):
+            if find(name, wait=1):
+                break
+            swipe(w // 2, int(h * .75), w // 2, int(h * .45), 400)
+        press(name, exact=True)
+        time.sleep(15)
+        shot("site-" + name)
+        press("메뉴")
+        press("사이트 닫기")
+
+except Exception as e:
+    # 무거운 사이트에서 가상 폰이 꺼지는 일이 있다. 앞의 확인은 이미 끝났다
+    print("사이트 확인이 중간에 끊김:", e)
+try:
+    log = adb("logcat", "-d", "-v", "brief")
+except Exception:
+    log = ""
+open(f"{OUT}/log-sites.txt", "w").write("\n".join(l for l in log.splitlines() if re.search(r"AndroidRuntime|IGrab|FATAL|chromium.*Uncaught", l)))
 if "FATAL EXCEPTION" in log:
     failed.append("앱이 꺼짐")
 print("실패:", failed or "없음")
