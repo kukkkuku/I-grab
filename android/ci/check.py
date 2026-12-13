@@ -95,7 +95,7 @@ shot("shelf-empty")
 press("사이트")
 shot("sites")
 press("주소를 넣으세요")
-adb("shell", "input", "text", "https://en.m.wikipedia.org/wiki/Poster")
+adb("shell", "input", "text", "https://ko.m.wikipedia.org/wiki/IPhone")
 press("열기")
 expect("담기 도구", "사이트 열림")
 time.sleep(15)
@@ -118,10 +118,24 @@ def picture(nth=0):
         if b[2] - b[0] > w * .2 and b[3] - b[1] > 150 and b[1] > h * .2 and b[3] < h * .95:
             found.append(((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
     print("그림", found, flush=True)
-    return found[nth] if len(found) > nth else (w // 2, int(h * .5))
+    return found[nth] if len(found) > nth else None
 
 
-tap(*picture(), hold=900)
+def seek(skip=False):
+    """그림이 보일 때까지 내려서 그 가운데를 돌려준다"""
+    if skip:
+        swipe(w // 2, int(h * .8), w // 2, int(h * .3), 800)
+    for _ in range(12):
+        p = picture()
+        if p:
+            return p
+        swipe(w // 2, int(h * .7), w // 2, int(h * .45), 800)
+        time.sleep(2)
+    fail("그림을 못 찾음")
+    return w // 2, h // 2
+
+
+tap(*seek(), hold=900)
 time.sleep(1)
 shot("site-longpress")
 expect("담은 그림 1장 저장", "꾹 눌러 담기", wait=25)
@@ -140,9 +154,8 @@ press("페이지 전체")
 expect("담은 그림 4장 저장", "페이지 전체", wait=60)
 press("담기 도구")
 press("그림 고르기")
-swipe(w // 2, int(h * .8), w // 2, int(h * .3), 800)
-time.sleep(4)
-tap(*picture())
+time.sleep(1)
+tap(*seek(skip=True))
 expect("담은 그림 5장 저장", "그림 고르기", wait=25)
 shot("picked")
 press("담기 끝내기")
@@ -160,9 +173,9 @@ shot("save-sheet")
 press("5장 저장")
 expect("스크랩북", "저장하고 목록으로")
 press("스크랩북")
-expect("en.m.wikipedia.org", "새 스크랩북 생김")
+expect("ko.m.wikipedia.org", "새 스크랩북 생김")
 shot("shelf")
-press("en.m.wikipedia.org")
+press("ko.m.wikipedia.org")
 time.sleep(2)
 shot("flip-cover")
 swipe(int(w * .85), int(h * .6), int(w * .15), int(h * .6), 250)
@@ -223,7 +236,7 @@ adb("shell", "input", "keyevent", "4")
 time.sleep(1)
 press("사이트")
 press("주소를 넣으세요")
-adb("shell", "input", "text", "https://en.m.wikipedia.org/wiki/Logo")
+adb("shell", "input", "text", "https://ko.m.wikipedia.org/wiki/IPad")
 press("열기")
 time.sleep(12)
 press("담기 도구")
@@ -238,7 +251,7 @@ press("버리고 나가기")
 # 껐다 켜도 남는지
 adb("shell", "am", "force-stop", PKG)
 adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-expect("en.m.wikipedia.org", "다시 켜도 남아 있음", wait=40)
+expect("ko.m.wikipedia.org", "다시 켜도 남아 있음", wait=40)
 shot("restarted")
 
 log = adb("logcat", "-d", "-v", "brief")
@@ -261,7 +274,7 @@ try:
     press("메뉴")
     shot("site-menu")
     press("사이트 닫기")
-    for name in ("Cosmos", "노트폴리오", "Are.na"):
+    for name in ("Cosmos", "노트폴리오"):
         for _ in range(4):
             if find(name, wait=1):
                 break
@@ -272,6 +285,14 @@ try:
         press("메뉴")
         press("사이트 닫기")
 
+    # Are.na에서 가상 폰이 통째로 꺼졌다. 크롬으로 열어도 그런지 본다
+    adb("shell", "echo 'chrome --disable-fre --no-first-run' > /data/local/tmp/chrome-command-line")
+    adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome")
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://www.are.na", "com.android.chrome")
+    for i in range(3):
+        time.sleep(15)
+        shot(f"chrome-arena-{i}")
+    print("크롬으로 Are.na를 연 뒤 가상 폰:", adb("get-state").strip() or "꺼짐", flush=True)
 except Exception as e:
     # 무거운 사이트에서 가상 폰이 꺼지는 일이 있다. 앞의 확인은 이미 끝났다
     print("사이트 확인이 중간에 끊김:", e)
