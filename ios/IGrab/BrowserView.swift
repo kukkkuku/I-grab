@@ -117,6 +117,52 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
         webView.load(URLRequest(url: u))
     }
 
+    // MARK: 사이트 밝기
+
+    /// 화면 곳곳의 바탕색을 보고 어두운 사이트인지 센다. 사진 · 영상은 사이트 색이 아니므로 빼고,
+    /// 화면이 거의 사진뿐이면 빈 문자열
+    private static let darkJS = """
+    (function(){
+      var dark=0,light=0,w=innerWidth,h=innerHeight;
+      function lum(c){var m=/rgba?\\(([^)]+)\\)/.exec(c);if(!m)return null;var v=m[1].split(/[ ,\\/]+/).map(Number);
+        if(v.length>3&&v[3]<0.5)return null;return (0.299*v[0]+0.587*v[1]+0.114*v[2])/255}
+      var base=/^(only )?dark/.test(getComputedStyle(document.documentElement).colorScheme)?0:1;
+      for(var i=1;i<=5;i++)for(var j=1;j<=7;j++){
+        var list=document.elementsFromPoint(w*i/6,h*j/8),l=null,media=false;
+        for(var k=0;k<list.length&&l===null;k++){var e=list[k];
+          if(/^(img|video|canvas|iframe|picture)$/i.test(e.tagName)){media=true;break}
+          var s=getComputedStyle(e);l=lum(s.backgroundColor);
+          if(l===null&&s.backgroundImage.indexOf('url(')>=0&&e!==document.body&&e!==document.documentElement){media=true;break}
+        }
+        if(media)continue;
+        if(l===null)l=base;
+        if(l<0.45)dark++;else light++;
+      }
+      return dark+light<5?'':dark>light?'dark':'light';
+    })()
+    """
+
+    /// 어두운 사이트인지. 아직 모르면 nil
+    @MainActor
+    func looksDark() async -> Bool? {
+        guard webView.url != nil, webView.bounds.width > 0 else { return nil }
+        let r = try? await webView.evaluateJavaScript(Self.darkJS, in: nil, contentWorld: .defaultClient) as? String
+        if let r, !r.isEmpty { return r == "dark" }
+        guard r != nil else { return nil }
+        // 화면이 거의 사진 · 영상이면 버튼이 놓인 오른쪽 아래의 실제 밝기를 본다
+        let cfg = WKSnapshotConfiguration()
+        let b = webView.bounds
+        cfg.rect = CGRect(x: b.maxX - 120, y: b.maxY - 120, width: 120, height: 120)
+        cfg.snapshotWidth = 24
+        cfg.afterScreenUpdates = false
+        guard let cg = (try? await webView.takeSnapshot(configuration: cfg))?.cgImage else { return nil }
+        var px: UInt8 = 0
+        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return px < 115
+    }
+
     // MARK: 그림 고르기 누르기
 
     func setPicking(_ on: Bool) {
@@ -268,6 +314,10 @@ struct BrowserView: View {
     @State private var receiving: [String] = []
     @State private var pickedRect: CGRect?
     @State private var showHoldTip = true
+    /// 플로팅 버튼을 펼쳤는지
+    @State private var toolsOpen = false
+    /// 어두운 사이트면 버튼을 밝게, 밝은 사이트면 어둡게
+    @State private var darkSite = false
     /// 꾹 눌러 담기를 한 번이라도 써 봤는지(안내를 그만 보여 준다)
     @AppStorage("knowsLongPress") private var knowsLongPress = false
 
@@ -302,11 +352,14 @@ struct BrowserView: View {
                 }
                 if let note {
                     VStack { Spacer(); Text(note).font(.caption.weight(.semibold)).foregroundStyle(.white)
-                        .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.ink)).padding(12) }
+                        .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Theme.ink))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.35)))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 16).padding(.trailing, 88).padding(.bottom, 24) }
                         .allowsHitTesting(false)
                 }
+                floatingTools
             }
-            bottomBar
         }
         .background(Theme.paper)
         .onAppear {
@@ -319,6 +372,13 @@ struct BrowserView: View {
             // 안내는 사이트가 다 열린 뒤부터 잠시 더 보여 준다
             guard !loading, showHoldTip else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { withAnimation { showHoldTip = false } }
+        }
+        .task {
+            // 사이트 안에서 화면이 바뀌거나 어두운 부분으로 내려가도 버튼 색이 따라가게 가끔 살핀다
+            while !Task.isCancelled {
+                if let dark = await store.looksDark(), dark != darkSite { withAnimation { darkSite = dark } }
+                try? await Task.sleep(for: .seconds(1.5))
+            }
         }
         .onChange(of: mode) { _, m in
             store.setPicking(m == .pick)
@@ -344,87 +404,134 @@ struct BrowserView: View {
     // MARK: 위 · 아래 막대
 
     private var topBar: some View {
-        HStack(spacing: 4) {
-            Button { tray.isEmpty && receiving.isEmpty ? dismiss() : (confirmingExit = true) } label: { Image(systemName: "xmark").frame(width: 36, height: 36) }
-            Button { store.webView.goBack() } label: { Image(systemName: "chevron.left").frame(width: 32, height: 36) }
-                .disabled(!store.canGoBack)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(site.name).font(.caption2.weight(.bold)).foregroundStyle(Theme.clay)
-                Text((store.url?.host ?? "") + (store.url?.path ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        HStack {
+            Menu {
+                Section(store.url?.host ?? site.name) {
+                    Button { store.webView.goBack() } label: { Label("뒤로", systemImage: "chevron.left") }.disabled(!store.canGoBack)
+                    Button { store.webView.reload() } label: { Label("새로고침", systemImage: "arrow.clockwise") }
+                    Button { store.setDesktop(!store.desktop) } label: {
+                        Label(store.desktop ? "휴대폰 화면으로 보기" : "PC 화면으로 보기", systemImage: store.desktop ? "iphone" : "desktopcomputer")
+                    }
+                    Button { if let u = store.url { UIApplication.shared.open(u) } } label: { Label("Safari로 열기", systemImage: "safari") }
+                }
+                Button { tray.isEmpty && receiving.isEmpty ? dismiss() : (confirmingExit = true) } label: { Label("사이트 닫기", systemImage: "xmark") }
+            } label: {
+                Image(systemName: "line.3.horizontal").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.12)))
-            Button { store.webView.reload() } label: {
-                Image(systemName: store.loading ? "xmark.circle" : "arrow.clockwise").frame(width: 32, height: 36)
+            .accessibilityLabel("메뉴")
+            Spacer()
+            HStack(spacing: 6) {
+                Text(site.name).font(.title3.weight(.bold)).lineLimit(1)
+                if store.loading { ProgressView().controlSize(.small) }
             }
-            Button { store.setDesktop(!store.desktop) } label: {
-                Image(systemName: store.desktop ? "desktopcomputer" : "iphone").frame(width: 32, height: 36)
-            }
-            Button {
-                if let u = store.url { UIApplication.shared.open(u) }
-            } label: { Image(systemName: "safari").frame(width: 32, height: 36) }
+            Spacer()
+            heart
         }
-        .padding(.horizontal, 8).padding(.vertical, 6)
+        .padding(.horizontal, 10).padding(.top, 2)
         .foregroundStyle(Theme.ink)
     }
 
+    /// 담은 그림 수와 저장. 담은 것이 있으면 채워진 하트가 된다
+    private var heart: some View {
+        Button {
+            if !tray.isEmpty && receiving.isEmpty { saving = true }
+            else if receiving.isEmpty { flash("아직 담은 그림이 없어요. 그림을 꾹 누르면 담겨요") }
+        } label: {
+            Image(systemName: tray.isEmpty ? "heart" : "heart.fill").font(.title3.weight(.medium))
+                .foregroundStyle(tray.isEmpty ? Theme.ink : Theme.clay)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if !receiving.isEmpty { ProgressView().controlSize(.mini).padding(4) }
+                    else if !tray.isEmpty {
+                        Text("\(tray.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(Theme.ink))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("담은 그림 \(tray.count)장 저장")
+    }
+
     private var bookBar: some View {
-        HStack(spacing: 8) {
-            Text("담을 스크랩북").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        HStack(spacing: 16) {
+            Text("스크랩북").font(.headline)
             Menu {
-                Button("+ 새로 만들기 (\(site.name))") { state.targetBook = nil }
+                Button("새 스크랩북 (\(site.name))") { state.targetBook = nil }
                 ForEach(books, id: \.uid) { b in
                     Button(b.name) { state.targetBook = b }
                 }
             } label: {
                 HStack {
-                    Text(state.targetBook?.name ?? "+ 새로 만들기 (\(site.name))").font(.caption.weight(.bold)).lineLimit(1)
+                    Text(state.targetBook?.name ?? "새 스크랩북").font(.subheadline).lineLimit(1)
+                        .foregroundStyle(state.targetBook == nil ? Color.secondary : Theme.ink)
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.35)))
+                .padding(.horizontal, 12).frame(height: 40)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
             }
         }
-        .padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, 20).padding(.bottom, 8)
         .foregroundStyle(Theme.ink)
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 6) {
-            tool("그림 고르기", "photo", on: mode == .pick) { mode = mode == .pick ? .none : .pick }
-            tool("영역 드래그", "rectangle.dashed", on: mode == .region) { mode = mode == .region ? .none : .region }
-            tool("보이는 화면", "crop", on: false) { mode = .none; captureVisible() }
-            tool("페이지 전체", "doc.richtext", on: false) { mode = .none; captureFullPage() }
-            Button { saving = true } label: {
-                VStack(spacing: 0) {
-                    if receiving.isEmpty { Text("\(tray.count)").font(.headline) }
-                    else { ProgressView().tint(.white).frame(height: 22) }
-                    Text("저장").font(.caption2.weight(.semibold))
-                }
-                .frame(width: 58, height: 52)
-                .foregroundStyle(.white)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.ink.opacity(tray.isEmpty && receiving.isEmpty ? 0.3 : 1)))
+    // MARK: 플로팅 버튼
+
+    private var fabFill: Color { darkSite ? .white : Theme.ink }
+    private var fabInk: Color { darkSite ? Theme.ink : .white }
+
+    private var floatingTools: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if toolsOpen {
+                // 바깥을 누르면 접힌다
+                Color.black.opacity(0.001).onTapGesture { toggleTools(false) }
             }
-            .disabled(tray.isEmpty || !receiving.isEmpty)
+            VStack(alignment: .trailing, spacing: 10) {
+                if toolsOpen {
+                    tool("그림 고르기", "photo") { mode = .pick }
+                    tool("영역 드래그", "rectangle.dashed") { mode = .region }
+                    tool("보이는 화면", "crop") { captureVisible() }
+                    tool("페이지 전체", "doc.richtext") { captureFullPage() }
+                }
+                Button {
+                    if mode != .none { mode = .none } else { toggleTools(!toolsOpen) }
+                } label: {
+                    Image(systemName: "plus").font(.title2.weight(.semibold))
+                        .rotationEffect(.degrees(toolsOpen || mode != .none ? 45 : 0))
+                        .foregroundStyle(mode != .none ? .white : fabInk)
+                        .frame(width: 56, height: 56)
+                        .background(Circle().fill(mode != .none ? Theme.clay : fabFill))
+                        // 비슷한 밝기의 사진 위에 있어도 테두리로 구분된다
+                        .overlay(Circle().stroke(fabInk.opacity(0.35), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+                        .contentShape(Circle())
+                }
+                .accessibilityLabel(mode != .none ? "담기 끝내기" : toolsOpen ? "담기 도구 접기" : "담기 도구")
+            }
+            .padding(.trailing, 16).padding(.bottom, 16)
         }
-        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 6)
-        .background(Theme.paper)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        .animation(.snappy(duration: 0.2), value: mode)
+        .disabled(!busy.isEmpty)
     }
 
-    private func tool(_ label: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: icon).font(.system(size: 17))
-                Text(label).font(.system(size: 10, weight: .semibold))
+    private func toggleTools(_ on: Bool) { withAnimation(.snappy(duration: 0.2)) { toolsOpen = on } }
+
+    private func tool(_ label: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button { toggleTools(false); action() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 22)
+                Text(label)
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(on ? .white : Theme.ink)
-            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Theme.clay : Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.black.opacity(on ? 0 : 0.1)))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(fabInk)
+            .padding(.horizontal, 16).frame(height: 44)
+            .background(Capsule().fill(fabFill))
+            .overlay(Capsule().stroke(fabInk.opacity(0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
         }
-        .disabled(!busy.isEmpty)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private func hint(_ text: String) -> some View {
@@ -444,7 +551,7 @@ struct BrowserView: View {
 
     private func add(_ image: UIImage, page: String? = nil, imageURL: String? = nil) {
         tray.append(Shot(image: image, pageURL: page ?? store.url?.absoluteString ?? site.url, imageURL: imageURL))
-        flash("\(tray.count)장 담았어요. 다 고르면 「저장」을 누르세요")
+        flash("\(tray.count)장 담았어요. 위쪽 하트를 누르면 저장해요")
     }
 
     // MARK: 영역 드래그
@@ -459,9 +566,7 @@ struct BrowserView: View {
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                 } else {
-                    Text("담을 곳을 손가락으로 끌어 사각형을 그리세요")
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity).padding(.top, 120)
+                    hint("담을 곳을 손가락으로 끌어 사각형을 그리세요").frame(maxWidth: .infinity)
                 }
             }
             .contentShape(Rectangle())

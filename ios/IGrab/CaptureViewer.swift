@@ -111,12 +111,30 @@ struct ZoomableImage: UIViewRepresentable {
     }
 }
 
-final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
+/// 책장(넘겨보기) 안의 그림: 전체가 보이게 맞추고, 확대하면 알려 준다(확대한 동안 종이가 넘어가지 않게)
+struct PageZoomImage: UIViewRepresentable {
+    let image: UIImage
+    let onZoom: (Bool) -> Void
+
+    func makeUIView(context: Context) -> ZoomScrollView {
+        let v = ZoomScrollView(image: image, fitsWhole: true)
+        v.onZoom = onZoom
+        return v
+    }
+    func updateUIView(_ v: ZoomScrollView, context: Context) {}
+}
+
+final class ZoomScrollView: UIScrollView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    /// true = 그림 전체가 보이게, false = 가로에 맞춤(긴 그림은 위에서부터 스크롤)
+    private let fitsWhole: Bool
+    var onZoom: ((Bool) -> Void)?
+    private var zoomed = false
     private let imageView: UIImageView
     private var bars = UIEdgeInsets.zero
-    private var fittedWidth: CGFloat = 0
+    private var fitted = CGSize.zero
 
-    init(image: UIImage?) {
+    init(image: UIImage?, fitsWhole: Bool = false) {
+        self.fitsWhole = fitsWhole
         imageView = UIImageView(image: image)
         super.init(frame: .zero)
         delegate = self
@@ -127,7 +145,9 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
         addSubview(imageView)
         let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
         double.numberOfTapsRequired = 2
+        double.delegate = self
         addGestureRecognizer(double)
+        if fitsWhole { panGestureRecognizer.isEnabled = false }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -136,30 +156,45 @@ final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
         let new = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
         guard new != bars else { return }
         bars = new
-        fittedWidth = 0
+        fitted = .zero
         setNeedsLayout()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 처음 · 화면을 돌렸을 때만 가로에 맞춰 다시 놓는다
-        guard bounds.width > 0, bounds.width != fittedWidth, let size = imageView.image?.size, size.width > 0 else { return }
-        fittedWidth = bounds.width
+        // 처음 · 화면을 돌렸을 때만 다시 맞춘다
+        guard bounds.width > 0, bounds.height > 0, let size = imageView.image?.size, size.width > 0, size.height > 0 else { return }
+        guard fitsWhole ? bounds.size != fitted : bounds.width != fitted.width else { return }
+        fitted = bounds.size
+        let k = fitsWhole ? min(bounds.width / size.width, bounds.height / size.height) : bounds.width / size.width
         zoomScale = 1
-        imageView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.width * size.height / size.width)
+        imageView.frame = CGRect(x: 0, y: 0, width: size.width * k, height: size.height * k)
         contentSize = imageView.frame.size
         center()
-        contentOffset = CGPoint(x: 0, y: -contentInset.top)
+        contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
     }
 
     /// 위 · 아래 막대 사이에서 남는 자리를 반씩 나눠 가운데 놓는다
     private func center() {
         let free = max(0, bounds.height - bars.top - bars.bottom - contentSize.height)
-        contentInset = UIEdgeInsets(top: bars.top + free / 2, left: 0, bottom: bars.bottom + free / 2, right: 0)
+        let side = max(0, bounds.width - contentSize.width) / 2
+        contentInset = UIEdgeInsets(top: bars.top + free / 2, left: side, bottom: bars.bottom + free / 2, right: side)
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { center() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        center()
+        let now = zoomScale > 1.01
+        guard now != zoomed else { return }
+        zoomed = now
+        if fitsWhole { panGestureRecognizer.isEnabled = now }
+        onZoom?(now)
+    }
+
+    // 가장자리를 두 번 눌러도 종이가 넘어가지 않게, 한 번 누르기는 두 번 누르기가 아닐 때만 듣게 한다
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 1
+    }
 
     @objc private func doubleTapped(_ g: UITapGestureRecognizer) {
         if zoomScale > 1 { setZoomScale(1, animated: true); return }

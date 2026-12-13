@@ -20,6 +20,9 @@ struct ScrapbookView: View {
     /// 지우기로 정한 뒤 화면을 빠져나가면 지운다(보이는 동안 지우면 빈 자료를 그리게 된다)
     @State private var deleteOnExit = false
     @State private var deleteCaptures = false
+    @State private var viewing: ViewerTarget?
+    /// 넘겨보기에서 펴 둔 쪽(0 = 표지)
+    @State private var page = 0
 
     var body: some View {
         let items = book.sortedCaptures
@@ -53,13 +56,16 @@ struct ScrapbookView: View {
                     }
                     .frame(maxWidth: .infinity).padding(.top, 30)
                 } else if mode == "flip" {
-                    BookPager(title: book.name, captures: items)
-                        .id(book.name) // 이름을 바꾸면 표지도 새로 그린다
-                        .aspectRatio(wide ? 0.72 : nil, contentMode: .fit)
+                    BookPager(title: book.name, captures: items, page: $page) { i in
+                        viewing = ViewerTarget(captures: items, index: i)
+                    }
+                    // 이름이나 담긴 그림이 바뀌면 새로 그린다(지운 그림을 계속 붙들지 않게)
+                    .id([book.name] + items.map(\.uid))
+                        .modifier(PageShape(wide: wide))
                         .clipShape(RoundedRectangle(cornerRadius: 20))
                         .frame(maxWidth: .infinity)
                         // 아이패드에서는 화면 높이에 맞춰 크게, 책 비율로 보여 준다
-                        .containerRelativeFrame(.vertical) { h, _ in wide ? min(max(h - 140, 480), 960) : 560 }
+                        .containerRelativeFrame(.vertical) { h, _ in wide ? min(max(h - 140, 480), 960) : min(max(h - 150, 460), 640) }
                 } else {
                     CaptureGrid(captures: items)
                 }
@@ -78,6 +84,7 @@ struct ScrapbookView: View {
             }
         }
         .sheet(isPresented: $addingPhotos) { AddPhotosSheet(book: book) }
+        .fullScreenCover(item: $viewing) { v in CaptureViewer(captures: v.captures, index: v.index) }
         .sheet(isPresented: $editing) {
             NameSheet(title: "스크랩북 고치기", name: book.name, shelves: shelves, shelfUID: book.shelf?.uid, showShelfPicker: true) { name, shelfUID in
                 book.name = name
@@ -95,19 +102,32 @@ struct ScrapbookView: View {
     }
 }
 
+/// 아이패드는 책 비율, 폰은 남는 자리를 다 쓴다
+private struct PageShape: ViewModifier {
+    let wide: Bool
+    func body(content: Content) -> some View {
+        if wide { content.aspectRatio(0.72, contentMode: .fit) } else { content.frame(maxHeight: .infinity) }
+    }
+}
+
 // MARK: - 책처럼 넘겨 보기(UIPageViewController의 종이 넘기기)
 
 struct BookPager: UIViewControllerRepresentable {
     let title: String
     let captures: [Capture]
+    @Binding var page: Int
+    /// 크게 보기(몇 번째 그림인지)
+    let onOpen: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIViewController(context: Context) -> UIPageViewController {
         let pvc = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal, options: [.spineLocation: NSNumber(value: UIPageViewController.SpineLocation.min.rawValue)])
         pvc.dataSource = context.coordinator
+        pvc.delegate = context.coordinator
+        context.coordinator.pvc = pvc
         pvc.view.backgroundColor = UIColor(red: 0.17, green: 0.16, blue: 0.15, alpha: 1)
-        pvc.setViewControllers([context.coordinator.page(0)], direction: .forward, animated: false)
+        pvc.setViewControllers([context.coordinator.page(min(page, captures.count))], direction: .forward, animated: false)
         return pvc
     }
 
@@ -115,8 +135,9 @@ struct BookPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
     }
 
-    final class Coordinator: NSObject, UIPageViewControllerDataSource {
+    final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
         var parent: BookPager
+        weak var pvc: UIPageViewController?
         init(_ p: BookPager) { parent = p }
 
         /// 0 = 표지, 1... = 캡쳐
@@ -125,7 +146,12 @@ struct BookPager: UIViewControllerRepresentable {
             if i == 0 {
                 view = AnyView(BookCoverPage(title: parent.title, captures: parent.captures))
             } else {
-                view = AnyView(BookPage(capture: parent.captures[i - 1], number: i, total: parent.captures.count))
+                view = AnyView(BookPage(capture: parent.captures[i - 1], number: i, total: parent.captures.count,
+                                        onZoom: { [weak self] zoomed in
+                                            // 확대한 동안에는 끌기가 그림을 움직이고 종이는 넘어가지 않는다
+                                            self?.pvc?.gestureRecognizers.forEach { $0.isEnabled = !zoomed }
+                                        },
+                                        onOpen: { [weak self] in self?.parent.onOpen(i - 1) }))
             }
             let vc = UIHostingController(rootView: view)
             vc.view.tag = i
@@ -141,6 +167,10 @@ struct BookPager: UIViewControllerRepresentable {
         func pageViewController(_ pvc: UIPageViewController, viewControllerAfter vc: UIViewController) -> UIViewController? {
             let i = vc.view.tag
             return i < parent.captures.count ? page(i + 1) : nil
+        }
+
+        func pageViewController(_ pvc: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
+            if completed, let i = pvc.viewControllers?.first?.view.tag { parent.page = i }
         }
     }
 }
@@ -180,14 +210,23 @@ struct BookPage: View {
     let capture: Capture
     let number: Int
     let total: Int
+    let onZoom: (Bool) -> Void
+    let onOpen: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let img = capture.fullImage ?? capture.thumbImage {
-                Image(uiImage: img).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                PageZoomImage(image: img, onZoom: onZoom)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        Button(action: onOpen) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white).frame(width: 40, height: 40)
+                                .background(Circle().fill(.black.opacity(0.55)))
+                                .padding(6).contentShape(Rectangle())
+                        }
+                        .accessibilityLabel("화면 가득 크게 보기")
+                    }
             }
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
