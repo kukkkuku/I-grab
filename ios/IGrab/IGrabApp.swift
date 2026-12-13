@@ -19,6 +19,12 @@ enum Theme {
     static let paper = Color(red: 0.984, green: 0.980, blue: 0.969)
     static let bg = Color(red: 0.953, green: 0.945, blue: 0.925)
 
+    // 사이트 캡쳐 화면(다크)
+    static let night = Color(red: 0.090, green: 0.102, blue: 0.129)
+    static let nightField = Color(red: 0.192, green: 0.216, blue: 0.278)
+    static let nightLine = Color(red: 0.251, green: 0.278, blue: 0.349)
+    static let nightIcon = Color(red: 0.706, green: 0.737, blue: 0.816)
+
     static let spines: [Color] = [
         Color(red: 0.77, green: 0.33, blue: 0.18), Color(red: 0.18, green: 0.31, blue: 0.44),
         Color(red: 0.31, green: 0.42, blue: 0.23), Color(red: 0.48, green: 0.29, blue: 0.42),

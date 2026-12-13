@@ -89,6 +89,8 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
             WKUserScript(source: Self.blockTapsJS, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
         webView = WKWebView(frame: .zero, configuration: cfg)
         super.init()
+        // 앱 막대만 어둡게 하고 사이트는 원래 색 그대로 보여 준다
+        webView.overrideUserInterfaceStyle = .light
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -256,6 +258,7 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
         w.uiDelegate = self
         popupObserver = w.observe(\.url) { [weak self] w, _ in DispatchQueue.main.async { self?.popupHost = w.url?.host ?? "" } }
         popupHost = navigationAction.request.url?.host ?? ""
+        w.overrideUserInterfaceStyle = .light
         popup = w
         return w
     }
@@ -294,10 +297,10 @@ struct PopupSheet: View {
                 Text("닫기").font(.subheadline).hidden()
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(.white)
             if let w = store.popup { PopupWeb(web: w) }
         }
-        .background(Theme.paper)
+        .background(Theme.night)
         .interactiveDismissDisabled()
     }
 }
@@ -387,7 +390,8 @@ struct BrowserView: View {
                 floatingTools
             }
         }
-        .background(Theme.paper)
+        .background(Theme.night)
+        .preferredColorScheme(.dark)
         .onAppear {
             store.onPick = { p in if busy.isEmpty { pick(at: p, long: false) } }
             // 「그림 고르기」가 켜져 있으면 누르기가 담으므로 꾹 누르기는 쉰다
@@ -457,8 +461,8 @@ struct BrowserView: View {
             Spacer()
             heart
         }
-        .padding(.horizontal, 10).padding(.top, 2)
-        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
+        .foregroundStyle(.white)
     }
 
     /// 담은 그림 수와 저장. 담은 것이 있으면 채워진 하트가 된다
@@ -468,13 +472,13 @@ struct BrowserView: View {
             else if receiving.isEmpty { flash("아직 담은 그림이 없어요. 그림을 꾹 누르면 담겨요") }
         } label: {
             Image(systemName: tray.isEmpty ? "heart" : "heart.fill").font(.title3.weight(.medium))
-                .foregroundStyle(tray.isEmpty ? Theme.ink : Theme.clay)
+                .foregroundStyle(tray.isEmpty ? .white : Theme.clay)
                 .frame(width: 44, height: 44)
                 .overlay(alignment: .topTrailing) {
                     if !receiving.isEmpty { ProgressView().controlSize(.mini).padding(4) }
                     else if !tray.isEmpty {
-                        Text("\(tray.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
-                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(Theme.ink))
+                        Text("\(tray.count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(Theme.night)
+                            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(.white))
                     }
                 }
                 .contentShape(Rectangle())
@@ -483,8 +487,7 @@ struct BrowserView: View {
     }
 
     private var bookBar: some View {
-        HStack(spacing: 16) {
-            Text("스크랩북").font(.headline)
+        HStack(spacing: 8) {
             Menu {
                 Button("새 스크랩북 (\(site.name))") { state.targetBook = nil }
                 ForEach(books, id: \.uid) { b in
@@ -492,44 +495,40 @@ struct BrowserView: View {
                 }
             } label: {
                 HStack {
-                    Text(state.targetBook?.name ?? "새 스크랩북").font(.subheadline).lineLimit(1)
-                        .foregroundStyle(state.targetBook == nil ? Color.secondary : Theme.ink)
+                    Text(state.targetBook?.name ?? "새 스크랩북").font(.subheadline.weight(.medium)).lineLimit(1)
                     Spacer()
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold))
                 }
-                .padding(.horizontal, 12).frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
+                .padding(.horizontal, 14).frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.nightField))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.nightLine))
             }
-            deviceSwitch
+            .accessibilityLabel("담을 스크랩북: \(state.targetBook?.name ?? "새 스크랩북")")
+            deviceToggle
         }
-        .padding(.horizontal, 20).padding(.bottom, 8)
-        .foregroundStyle(Theme.ink)
+        .padding(.leading, 20).padding(.trailing, 10).padding(.bottom, 12)
+        .foregroundStyle(.white)
     }
 
-    /// 휴대폰 화면 / PC 화면 전환. 지금 보는 쪽이 칠해져 있다
-    private var deviceSwitch: some View {
-        Button { store.setDesktop(!store.desktop) } label: {
-            HStack(spacing: 0) {
-                ForEach([false, true], id: \.self) { pc in
-                    Image(systemName: pc ? "desktopcomputer" : "iphone").font(.footnote.weight(.semibold))
-                        .foregroundStyle(store.desktop == pc ? .white : Color.secondary)
-                        .frame(width: 34, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(store.desktop == pc ? Theme.ink : .clear))
-                }
-            }
-            .padding(4)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
-            .contentShape(Rectangle())
+    /// 휴대폰 화면 / PC 화면 전환. 아이콘은 지금 보는 화면이고 누르면 바뀐다
+    private var deviceToggle: some View {
+        Button {
+            store.setDesktop(!store.desktop)
+            flash(store.desktop ? "PC 화면으로 봐요" : "휴대폰 화면으로 봐요")
+        } label: {
+            Image(systemName: store.desktop ? "desktopcomputer" : "iphone")
+                .font(.system(size: store.desktop ? 23 : 27, weight: .regular))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(Theme.nightIcon)
+                .frame(width: 44, height: 46).contentShape(Rectangle())
         }
         .accessibilityLabel(store.desktop ? "휴대폰 화면으로 보기" : "PC 화면으로 보기")
     }
 
     // MARK: 플로팅 버튼
 
-    private var fabFill: Color { darkSite ? .white : Theme.ink }
-    private var fabInk: Color { darkSite ? Theme.ink : .white }
+    private var fabFill: Color { darkSite ? .white : Theme.nightField }
+    private var fabInk: Color { darkSite ? Theme.night : .white }
 
     private var floatingTools: some View {
         ZStack(alignment: .bottomTrailing) {
