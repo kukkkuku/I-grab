@@ -21,6 +21,7 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
     var canGoBack = false
     var loading = false
     var desktop = false
+    @ObservationIgnored private var alwaysPC = false
     /// 사이트가 연 로그인 창(구글 · 애플 · 페이스북으로 계속하기). 원래 화면을 그대로 둬야 로그인 결과가 돌아온다
     var popup: WKWebView?
     var popupHost = ""
@@ -112,8 +113,9 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
 
     func load(_ s: String) {
         guard let u = URL(string: s) else { return }
-        // 핀터레스트는 휴대폰 화면이면 가입 창이 막아서 PC 화면으로 연다
-        if (u.host ?? "").contains("pinterest.") { useDesktop(true) }
+        // 핀터레스트는 휴대폰이라고 알리면 가입 창이 막아서 늘 PC라고 알린다(화면 폭은 전환 버튼을 따른다)
+        alwaysPC = (u.host ?? "").contains("pinterest.")
+        useDesktop(desktop)
         webView.load(URLRequest(url: u))
     }
 
@@ -204,9 +206,26 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { syncPicking() }
 
     // 고르는 동안에는 링크로 이동하지 않는다(광고 칸 같은 안쪽 프레임의 링크 포함)
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        decisionHandler((picking || holding) && navigationAction.navigationType == .linkActivated ? .cancel : .allow)
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        // 폭은 wideJS가 정하므로 그 값을 그대로 따르는 쪽으로 연다
+        preferences.preferredContentMode = desktop || alwaysPC ? .mobile : .recommended
+        decisionHandler((picking || holding) && navigationAction.navigationType == .linkActivated ? .cancel : .allow, preferences)
     }
+
+    /// PC 화면: 폭을 1280으로 펼쳐 화면에 맞게 줄여 보여 준다. 사이트가 휴대폰 폭으로 되돌려도 다시 맞춘다
+    private static let wideJS = """
+    (function(){
+      var want='width=1280';
+      function fix(){
+        if(!document.head)return;
+        var all=document.querySelectorAll('meta[name="viewport" i]');
+        if(!all.length){var m=document.createElement('meta');m.name='viewport';m.content=want;document.head.appendChild(m);return}
+        all.forEach(function(m){if(m.content!==want)m.content=want});
+      }
+      fix();
+      new MutationObserver(fix).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});
+    })()
+    """
 
     /// PC 화면: 맥 Safari로 보이게 해서 사이트가 PC용 화면을 보내게 한다
     func setDesktop(_ on: Bool) {
@@ -216,7 +235,13 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
 
     private func useDesktop(_ on: Bool) {
         desktop = on
-        webView.customUserAgent = on ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" : nil
+        let scripts = webView.configuration.userContentController
+        scripts.removeAllUserScripts()
+        scripts.addUserScript(WKUserScript(source: Self.blockTapsJS, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+        // 핀터레스트의 PC용 로그인 창은 휴대폰 폭에서 오른쪽이 잘려 조금 넓게 편다
+        let width = on ? 1280 : alwaysPC && UIDevice.current.userInterfaceIdiom == .phone ? 480 : 0
+        if width > 0 { scripts.addUserScript(WKUserScript(source: Self.wideJS.replacingOccurrences(of: "1280", with: "\(width)"), injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)) }
+        webView.customUserAgent = on || alwaysPC ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" : nil
     }
 
     // 새 창: 로그인 창처럼 사이트가 작은 창으로 연 것은 따로 띄우고, 그냥 새 창 링크(target=_blank)는 같은 화면에서 연다
@@ -300,6 +325,7 @@ struct BrowserView: View {
     @Environment(\.modelContext) private var context
     @Environment(AppState.self) private var state
     @Query(sort: \Scrapbook.createdAt) private var books: [Scrapbook]
+    @Query(sort: \SiteItem.order) private var sites: [SiteItem]
 
     @State private var store = WebStore()
     @State private var mode: Mode = .none
@@ -409,10 +435,14 @@ struct BrowserView: View {
                 Section(store.url?.host ?? site.name) {
                     Button { store.webView.goBack() } label: { Label("뒤로", systemImage: "chevron.left") }.disabled(!store.canGoBack)
                     Button { store.webView.reload() } label: { Label("새로고침", systemImage: "arrow.clockwise") }
-                    Button { store.setDesktop(!store.desktop) } label: {
-                        Label(store.desktop ? "휴대폰 화면으로 보기" : "PC 화면으로 보기", systemImage: store.desktop ? "iphone" : "desktopcomputer")
-                    }
                     Button { if let u = store.url { UIApplication.shared.open(u) } } label: { Label("Safari로 열기", systemImage: "safari") }
+                    // 링크로 연 새 사이트
+                    if !sites.contains(where: { !$0.hidden && Naming.siteHost($0.url) == Naming.siteHost(site.url) }) {
+                        Button {
+                            context.insert(SiteItem(name: site.name, url: site.url, category: "기타", order: (sites.map(\.order).max() ?? 0) + 1))
+                            flash("사이트 목록에 추가했어요")
+                        } label: { Label("사이트 목록에 추가", systemImage: "plus") }
+                    }
                 }
                 Button { tray.isEmpty && receiving.isEmpty ? dismiss() : (confirmingExit = true) } label: { Label("사이트 닫기", systemImage: "xmark") }
             } label: {
@@ -471,9 +501,29 @@ struct BrowserView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
             }
+            deviceSwitch
         }
         .padding(.horizontal, 20).padding(.bottom, 8)
         .foregroundStyle(Theme.ink)
+    }
+
+    /// 휴대폰 화면 / PC 화면 전환. 지금 보는 쪽이 칠해져 있다
+    private var deviceSwitch: some View {
+        Button { store.setDesktop(!store.desktop) } label: {
+            HStack(spacing: 0) {
+                ForEach([false, true], id: \.self) { pc in
+                    Image(systemName: pc ? "desktopcomputer" : "iphone").font(.footnote.weight(.semibold))
+                        .foregroundStyle(store.desktop == pc ? .white : Color.secondary)
+                        .frame(width: 34, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(store.desktop == pc ? Theme.ink : .clear))
+                }
+            }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.25)))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(store.desktop ? "휴대폰 화면으로 보기" : "PC 화면으로 보기")
     }
 
     // MARK: 플로팅 버튼

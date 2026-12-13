@@ -175,6 +175,26 @@ enum Naming {
         return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
     }
 
+    /// 나라별 · 휴대폰용 앞부분을 뗀 주소(kr.pinterest.com과 www.pinterest.com은 같은 사이트)
+    static func siteHost(_ url: String?) -> String {
+        let h = host(url)
+        let p = h.split(separator: ".")
+        return p.count > 2 && p[0].count <= 2 ? p.dropFirst().joined(separator: ".") : h
+    }
+
+    /// 글 속의 첫 링크(앱에서 공유한 「제목 + 주소」를 그대로 붙여도 된다)
+    static func firstURL(_ text: String) -> String? {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let d = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        for m in d?.matches(in: s, range: NSRange(s.startIndex..., in: s)) ?? [] {
+            guard let u = m.url, let r = Range(m.range, in: s) else { continue }
+            if u.scheme == "https" { return u.absoluteString }
+            // 앞을 안 적은 주소는 http로 읽히므로 https로 바꾼다
+            if u.scheme == "http" { return s[r].lowercased().hasPrefix("http") ? u.absoluteString : normalizeURL(String(s[r])) }
+        }
+        return s.contains(" ") ? nil : normalizeURL(s)
+    }
+
     static func date(_ d: Date) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy.MM.dd"

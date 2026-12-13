@@ -70,11 +70,8 @@ struct CaptureViewer: View {
             if !c.memo.isEmpty { Text(c.memo).font(.subheadline).foregroundStyle(.white.opacity(0.85)).lineLimit(3) }
             if !c.tags.isEmpty { Text(c.tags.map { "#\($0)" }.joined(separator: " ")).font(.subheadline).foregroundStyle(.orange) }
             HStack {
-                if let img = c.fullImage {
-                    ShareLink(item: Image(uiImage: img), preview: SharePreview(c.siteName ?? "레퍼런스", image: Image(uiImage: img))) {
-                        action("공유 · 저장", "square.and.arrow.up")
-                    }
-                }
+                Button { Export.share([c], name: c.scrapbook?.name ?? c.siteName ?? "I-grab") } label: { action("공유", "square.and.arrow.up") }
+                Button { Export.save([c]) } label: { action("다운로드", "arrow.down.to.line") }
                 Button { editing = c } label: { action("고치기", "pencil") }
                 Button(role: .destructive) { deleting = c } label: { action("지우기", "trash") }
             }

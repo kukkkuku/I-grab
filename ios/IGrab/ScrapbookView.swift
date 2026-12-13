@@ -78,7 +78,14 @@ struct ScrapbookView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    BookMenuItems(onEdit: { editing = true }, onDelete: { confirming = book })
+                    ExportMenuItems(captures: items, name: book.name, whole: true)
+                } label: { Image(systemName: "square.and.arrow.up") }
+                .disabled(items.isEmpty)
+                .accessibilityLabel("스크랩북 전체 공유 · 다운로드")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    BookMenuItems(book: book, onEdit: { editing = true }, onDelete: { confirming = book })
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("스크랩북 더 보기")
             }
@@ -236,12 +243,26 @@ struct BookPage: View {
                     if let u = capture.pageURL { Text(u.replacingOccurrences(of: "https://", with: "")).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
                 }
                 Spacer()
-                Text("\(number) / \(total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    HStack(spacing: 4) {
+                        icon("square.and.arrow.up", "이 그림 공유") { Export.share([capture], name: capture.scrapbook?.name ?? "I-grab") }
+                        icon("arrow.down.to.line", "이 그림 다운로드") { Export.save([capture]) }
+                    }
+                    Text("\(number) / \(total)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(red: 0.984, green: 0.973, blue: 0.949))
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name).font(.body.weight(.medium)).foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 40).contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
     }
 }
 

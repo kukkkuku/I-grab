@@ -170,7 +170,7 @@ struct ShelfView: View {
             NavigationLink { ScrapbookView(book: b) } label: { content }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    BookMenuItems(onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
+                    BookMenuItems(book: b, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
                 }
                 .draggable(DragItem.book(b.uid)) { BookCover(book: b).frame(width: 90) }
                 .dropDestination(for: String.self) { items, _ in
@@ -182,7 +182,7 @@ struct ShelfView: View {
 
     private func bookMenu(_ b: Scrapbook) -> some View {
         Menu {
-            BookMenuItems(onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
+            BookMenuItems(book: b, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
         } label: {
             Image(systemName: "ellipsis").font(.footnote.weight(.bold))
                 .foregroundStyle(mode == "cover" ? Color.white : Color.secondary)

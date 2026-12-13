@@ -10,6 +10,9 @@ struct SitesView: View {
     @State private var category = ""
     @State private var editing: SiteItem?
     @State private var adding = false
+    @State private var link = ""
+    @State private var linkError = ""
+    @FocusState private var typing: Bool
 
     private var shown: [SiteItem] { sites.filter { !$0.hidden } }
     private var categories: [String] {
@@ -29,6 +32,8 @@ struct SitesView: View {
                     }
                     .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.claySoft))
                 }
+                linkBox
+                Text("추천 사이트").font(.headline).padding(.top, 10)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         chip("전체", on: category.isEmpty) { category = "" }
@@ -47,10 +52,64 @@ struct SitesView: View {
             }
             .padding(16)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.bg)
         .navigationTitle("사이트")
         .sheet(item: $editing) { s in SiteEditSheet(site: s) }
         .sheet(isPresented: $adding) { SiteEditSheet(site: nil, nextOrder: (sites.map(\.order).max() ?? 0) + 1) }
+    }
+
+    /// 주소를 붙여넣거나 적어서 바로 연다
+    private var linkBox: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("링크로 열기").font(.headline)
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "link").foregroundStyle(.secondary)
+                    TextField("주소를 넣으세요", text: $link)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .submitLabel(.go).focused($typing).onSubmit { open(link) }
+                    if !link.isEmpty {
+                        Button { link = ""; linkError = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                            .buttonStyle(.plain).accessibilityLabel("지우기")
+                    }
+                }
+                .padding(.horizontal, 12).frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.bg))
+                if link.isEmpty {
+                    // 시스템 붙여넣기 버튼이라 「붙여넣기 허용」을 묻지 않는다
+                    PasteButton(payloadType: String.self) { texts in
+                        let t = texts.first ?? ""
+                        DispatchQueue.main.async { link = t; open(t) }
+                    }
+                    .labelStyle(.titleOnly).buttonBorderShape(.roundedRectangle(radius: 12)).tint(Theme.ink)
+                } else {
+                    Button { open(link) } label: {
+                        Text("열기").font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 18).frame(height: 46)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.ink))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !linkError.isEmpty { Text(linkError).font(.caption).foregroundStyle(.red) }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white))
+    }
+
+    private func open(_ text: String) {
+        guard let u = Naming.firstURL(text) else {
+            linkError = "사이트 주소를 찾지 못했어요. 예: cosmos.so"
+            return
+        }
+        linkError = ""
+        link = ""
+        typing = false
+        // 목록에 있는 사이트의 링크면 그 이름으로 담는다. 목록에는 넣지 않는다(메뉴에서 따로 추가)
+        let host = Naming.siteHost(u)
+        let known = sites.first { Naming.siteHost($0.url) == host }
+        state.browsing = SiteItem(name: known?.name ?? Naming.host(u), url: u, category: known?.category ?? "기타", order: 0)
     }
 
     private func chip(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {

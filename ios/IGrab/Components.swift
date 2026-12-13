@@ -53,6 +53,7 @@ struct CaptureGrid: View {
                 .draggable(DragItem.capture(c.uid)) {
                     CaptureCard(capture: c).frame(width: 110)
                 }
+                .contextMenu { ExportMenuItems(captures: [c], name: c.scrapbook?.name ?? c.siteName ?? "I-grab") }
             }
         }
         .fullScreenCover(item: $viewing) { t in
@@ -179,10 +180,13 @@ struct ShelfIcon: View {
 
 /// 스크랩북 ⋯ 메뉴에 들어가는 항목(목록 · 꾹 누르기 · 스크랩북 안에서 같이 쓴다)
 struct BookMenuItems: View {
+    let book: Scrapbook
     let onEdit: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
+        ExportMenuItems(captures: book.sortedCaptures, name: book.name, whole: true)
+        Divider()
         Button("이름 · 폴더 바꾸기", systemImage: "pencil", action: onEdit)
         Button("스크랩북 지우기", systemImage: "trash", role: .destructive, action: onDelete)
     }
