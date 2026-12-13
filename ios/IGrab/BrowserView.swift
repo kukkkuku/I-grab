@@ -21,6 +21,10 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
     var canGoBack = false
     var loading = false
     var desktop = false
+    /// 사이트가 연 로그인 창(구글 · 애플 · 페이스북으로 계속하기). 원래 화면을 그대로 둬야 로그인 결과가 돌아온다
+    var popup: WKWebView?
+    var popupHost = ""
+    @ObservationIgnored private var popupObserver: NSKeyValueObservation?
     /// 「그림 고르기」가 켜져 있을 때 누른 자리(웹뷰 좌표)
     @ObservationIgnored var onPick: ((CGPoint) -> Void)?
     /// 언제든 꾹 누른 자리
@@ -169,11 +173,68 @@ final class WebStore: NSObject, WKNavigationDelegate, WKUIDelegate, UIGestureRec
         webView.customUserAgent = on ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" : nil
     }
 
-    // 새 창으로 여는 링크(target=_blank)는 같은 화면에서 연다
+    // 새 창: 로그인 창처럼 사이트가 작은 창으로 연 것은 따로 띄우고, 그냥 새 창 링크(target=_blank)는 같은 화면에서 연다
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil && !picking && !holding { webView.load(navigationAction.request) }
-        return nil
+        guard navigationAction.targetFrame == nil, !picking, !holding else { return nil }
+        guard webView === self.webView, Self.isDialog(navigationAction, windowFeatures) else {
+            webView.load(navigationAction.request)
+            return nil
+        }
+        let w = WKWebView(frame: .zero, configuration: configuration)
+        w.customUserAgent = webView.customUserAgent
+        w.uiDelegate = self
+        popupObserver = w.observe(\.url) { [weak self] w, _ in DispatchQueue.main.async { self?.popupHost = w.url?.host ?? "" } }
+        popupHost = navigationAction.request.url?.host ?? ""
+        popup = w
+        return w
     }
+
+    /// 크기를 정해 연 창 · 빈 창으로 먼저 연 것은 로그인 같은 작은 창으로 본다
+    private static func isDialog(_ a: WKNavigationAction, _ f: WKWindowFeatures) -> Bool {
+        if f.width != nil || f.height != nil { return true }
+        guard a.navigationType != .linkActivated else { return false }
+        let u = a.request.url?.absoluteString ?? ""
+        return u.isEmpty || u == "about:blank"
+    }
+
+    // 로그인이 끝나 사이트가 창을 닫음
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView === popup { closePopup() }
+    }
+
+    func closePopup() {
+        popupObserver = nil
+        popup = nil
+        popupHost = ""
+    }
+}
+
+/// 사이트가 연 로그인 창
+struct PopupSheet: View {
+    let store: WebStore
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("닫기") { store.closePopup() }.font(.subheadline.weight(.semibold))
+                Spacer()
+                // 어느 사이트의 로그인 화면인지 확인하고 입력할 수 있게 주소를 보여 준다
+                Label(store.popupHost, systemImage: "globe").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                Text("닫기").font(.subheadline).hidden()
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .foregroundStyle(Theme.ink)
+            if let w = store.popup { PopupWeb(web: w) }
+        }
+        .background(Theme.paper)
+        .interactiveDismissDisabled()
+    }
+}
+
+private struct PopupWeb: UIViewRepresentable {
+    let web: WKWebView
+    func makeUIView(context: Context) -> WKWebView { web }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
 struct WebViewHost: UIViewRepresentable {
@@ -266,6 +327,9 @@ struct BrowserView: View {
             Button("저장하기") { saving = true }
             Button("버리고 나가기", role: .destructive) { tray = []; dismiss() }
             Button("계속 담기", role: .cancel) {}
+        }
+        .sheet(isPresented: Binding(get: { store.popup != nil }, set: { if !$0 { store.closePopup() } })) {
+            PopupSheet(store: store)
         }
         .sheet(isPresented: $saving) {
             SaveSheet(shots: $tray, receiving: receiving.count, site: site, initialBook: state.targetBook) { savedBook in

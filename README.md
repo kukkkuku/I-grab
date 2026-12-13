@@ -73,3 +73,8 @@ npm run build      # dist/
 - 저장: 기기 안(SwiftData). 웹앱 자료는 따로다
 - 여는 법: Xcode → Clone… → `https://github.com/kukkkuku/I-grab` → `ios/IGrab.xcodeproj` 열기 → Signing & Capabilities에서 Team(Personal Team) 고르기 → 아이폰 연결 후 ▶︎
 - 무료 애플 계정으로 설치하면 7일 뒤 다시 ▶︎ 로 설치해야 한다
+
+### 로그인 창 (2026-12-13)
+
+- 사이트가 작은 창으로 여는 로그인(구글로 계속하기 등)은 원래 화면 위에 따로 띄운다(`BrowserView.swift`의 `popup`). 전에는 같은 화면에 덮어 열어 로그인 결과가 돌아갈 곳이 없었다. 끝나면 저절로 닫힌다.
+- 그냥 새 창 링크(target=_blank)는 전처럼 같은 화면에서 연다.
