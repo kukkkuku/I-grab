@@ -95,7 +95,7 @@ shot("shelf-empty")
 press("사이트")
 shot("sites")
 press("주소를 넣으세요")
-adb("shell", "input", "text", "the-brandidentity.com")
+adb("shell", "input", "text", "https://en.m.wikipedia.org/wiki/Poster")
 press("열기")
 expect("담기 도구", "사이트 열림")
 time.sleep(15)
@@ -103,10 +103,25 @@ shot("site-phone")
 
 # 꾹 눌러 담기
 for _ in range(2):
-    swipe(w // 2, int(h * .7), w // 2, int(h * .3), 500)
+    swipe(w // 2, int(h * .7), w // 2, int(h * .5), 800)
 time.sleep(5)
 shot("site-scrolled")
-tap(w // 2, int(h * .5), hold=900)
+
+
+def picture(nth=0):
+    """화면에 보이는 그림의 가운데"""
+    out = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], capture_output=True, timeout=90)
+    x = adb("shell", "cat", "/sdcard/ui.xml")
+    found = []
+    for m in re.finditer(r'<node [^>]*class="android.widget.Image"[^>]*>', x):
+        b = list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', m.group(0))[1])))
+        if b[2] - b[0] > w * .2 and b[3] - b[1] > 150 and b[1] > h * .2 and b[3] < h * .95:
+            found.append(((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    print("그림", found, flush=True)
+    return found[nth] if len(found) > nth else (w // 2, int(h * .5))
+
+
+tap(*picture(), hold=900)
 time.sleep(1)
 shot("site-longpress")
 expect("담은 그림 1장 저장", "꾹 눌러 담기", wait=25)
@@ -125,9 +140,9 @@ press("페이지 전체")
 expect("담은 그림 4장 저장", "페이지 전체", wait=60)
 press("담기 도구")
 press("그림 고르기")
-swipe(w // 2, int(h * .7), w // 2, int(h * .35), 500)
+swipe(w // 2, int(h * .8), w // 2, int(h * .3), 800)
 time.sleep(4)
-tap(w // 2, int(h * .5))
+tap(*picture())
 expect("담은 그림 5장 저장", "그림 고르기", wait=25)
 shot("picked")
 press("담기 끝내기")
@@ -139,16 +154,15 @@ time.sleep(12)
 shot("site-pc")
 
 # 저장
-p = find("장 저장", exact=False)
 press("담은 그림 5장 저장")
 time.sleep(1)
 shot("save-sheet")
 press("5장 저장")
 expect("스크랩북", "저장하고 목록으로")
 press("스크랩북")
-expect("The Brand Identity", "새 스크랩북 생김")
+expect("en.m.wikipedia.org", "새 스크랩북 생김")
 shot("shelf")
-press("The Brand Identity")
+press("en.m.wikipedia.org")
 time.sleep(2)
 shot("flip-cover")
 swipe(int(w * .85), int(h * .6), int(w * .15), int(h * .6), 250)
@@ -203,10 +217,24 @@ press("열기")
 time.sleep(20)
 shot("pinterest")
 
+press("메뉴")
+shot("site-menu")
+press("사이트 닫기")
+for name in ("Cosmos", "Are.na", "노트폴리오"):
+    for _ in range(4):
+        if find(name, wait=1):
+            break
+        swipe(w // 2, int(h * .75), w // 2, int(h * .45), 400)
+    press(name)
+    time.sleep(15)
+    shot("site-" + name)
+    press("메뉴")
+    press("사이트 닫기")
+
 # 껐다 켜도 남는지
 adb("shell", "am", "force-stop", PKG)
 adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-expect("The Brand Identity", "다시 켜도 남아 있음", wait=40)
+expect("en.m.wikipedia.org", "다시 켜도 남아 있음", wait=40)
 shot("restarted")
 
 log = adb("logcat", "-d", "-v", "brief")
