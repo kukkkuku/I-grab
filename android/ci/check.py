@@ -269,6 +269,12 @@ try:
     press("열기")
     time.sleep(20)
     shot("pinterest")
+    press("Continue with Google", exact=False)
+    expect("이메일로 로그인", "구글 로그인 안내")
+    shot("google-notice")
+    press("이메일로 로그인")
+    time.sleep(3)
+    shot("google-back")
 
     press("PC 화면으로 보기")
     time.sleep(15)

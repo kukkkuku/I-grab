@@ -57,6 +57,9 @@ class WebStore(private val context: Context) {
         private set
     var popupHost by mutableStateOf("")
         private set
+    /** 구글 로그인 화면이 열렸다. 구글은 앱 안 화면에서의 로그인을 막으므로 다른 방법을 안내한다 */
+    var googleLogin by mutableStateOf(false)
+    private var googleTold = false
 
     /** 「그림 고르기」가 켜져 있을 때 누른 자리 */
     var onPick: (Float, Float) -> Unit = { _, _ -> }
@@ -88,6 +91,7 @@ class WebStore(private val context: Context) {
             override fun onPageStarted(view: WebView, u: String, favicon: Bitmap?) {
                 loading = true
                 url = u
+                tellGoogle(u)
                 if (scripts.isEmpty()) web.evaluateJavascript(startScript, null)
                 syncPicking()
             }
@@ -162,13 +166,26 @@ class WebStore(private val context: Context) {
         w.settings.userAgentString = web.settings.userAgentString
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = notWeb(request)
-            override fun onPageStarted(view: WebView, u: String, favicon: Bitmap?) { popupHost = u.toUri().host.orEmpty() }
+            override fun onPageStarted(view: WebView, u: String, favicon: Bitmap?) { popupHost = u.toUri().host.orEmpty(); tellGoogle(u) }
         }
         w.webChromeClient = object : WebChromeClient() {
             override fun onCloseWindow(window: WebView) = closePopup()
         }
         popupHost = ""
         popup = w
+    }
+
+    private fun tellGoogle(u: String) {
+        if (googleTold || u.toUri().host != "accounts.google.com") return
+        googleTold = true
+        googleLogin = true
+    }
+
+    /** 구글 로그인을 그만두고 원래 사이트의 로그인 화면으로 돌아간다 */
+    fun leaveGoogle() {
+        googleLogin = false
+        googleTold = false
+        if (popup != null) closePopup() else if (web.canGoBack()) web.goBack()
     }
 
     fun closePopup() {

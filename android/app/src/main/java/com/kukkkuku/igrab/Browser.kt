@@ -259,6 +259,13 @@ fun BrowserScreen(site: Site) = DarkTheme {
             }
         }
     }
+    if (store.googleLogin) AlertDialog(
+        onDismissRequest = { store.googleLogin = false },
+        title = { Text("구글 계정으로는 로그인이 안 돼요", fontSize = 19.sp, fontWeight = FontWeight.Bold) },
+        text = { Text("구글이 앱 안에서 하는 로그인을 막고 있어요. 이메일과 비밀번호로 로그인해 주세요.\n\n구글로 가입해서 비밀번호가 없다면, 사이트의 「비밀번호 찾기」에서 구글 메일 주소를 넣고 새로 만들면 돼요.") },
+        confirmButton = { TextButton({ store.leaveGoogle() }) { Text("이메일로 로그인") } },
+        dismissButton = { TextButton({ store.googleLogin = false }) { Text("그래도 해 보기") } },
+    )
     if (leaving) AlertDialog(
         onDismissRequest = { leaving = false },
         title = { Text("담은 ${tray.size + receiving.size}장을 아직 저장하지 않았어요", fontSize = 19.sp, fontWeight = FontWeight.Bold) },
