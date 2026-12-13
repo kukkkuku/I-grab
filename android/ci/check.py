@@ -131,7 +131,9 @@ def seek(skip=False):
             return p
         swipe(w // 2, int(h * .7), w // 2, int(h * .45), 800)
         time.sleep(2)
-    fail("그림을 못 찾음")
+    # 둘째 그림이 없는 페이지면 아래쪽의 작은 그림이라도 눌러 본다
+    if not skip:
+        fail("그림을 못 찾음")
     return w // 2, h // 2
 
 
