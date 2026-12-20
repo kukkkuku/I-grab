@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ExternalLink, Pencil, Share, Trash2, X } from 'lucide-react'
+import { BookMarked, ChevronLeft, ChevronRight, ExternalLink, Pencil, Share, Trash2, X } from 'lucide-react'
+import PopMenu from './PopMenu'
 import { getBlob } from '../lib/db'
 import { fmtDate } from '../lib/util'
-import type { Capture } from '../lib/types'
+import type { Capture, Folder } from '../lib/types'
 
 /** 캡쳐 크게 보기: 좌우로 밀어 넘기기, 사이트 열기 · 고치기 · 공유 · 휴지통 */
 export default function Viewer({
@@ -13,6 +14,8 @@ export default function Viewer({
   onEdit,
   onShare,
   onDelete,
+  books = [],
+  onMoveTo,
 }: {
   items: Capture[]
   index: number
@@ -21,6 +24,9 @@ export default function Viewer({
   onEdit: (c: Capture) => void
   onShare: (c: Capture) => void
   onDelete: (c: Capture) => void
+  /** 스크랩북 목록과 옮기기: 끌어 넣기를 몰라도 메뉴로 넣을 수 있게 */
+  books?: Folder[]
+  onMoveTo?: (c: Capture, bookId: string | null) => void
 }) {
   const c = items[index]
   const [src, setSrc] = useState<string>(c?.thumb ?? '')
@@ -128,6 +134,23 @@ export default function Viewer({
           <button type="button" onClick={() => onEdit(c)} className={act} data-testid="viewer-edit">
             <Pencil size={20} /> 고치기
           </button>
+          {onMoveTo && books.length > 0 && (
+              <PopMenu
+                wrap="flex flex-1"
+                up
+                dark
+                label="스크랩북에 넣기"
+                className={`${act} w-full`}
+                testid="viewer-book"
+                rows={[
+                  { title: '스크랩북에 넣기' },
+                  ...books.filter((b) => b.id !== c.folderId).map((b) => ({ label: b.name, onClick: () => onMoveTo(c, b.id) })),
+                  ...(c.folderId ? ['sep' as const, { label: '스크랩북에서 빼기', onClick: () => onMoveTo(c, null) }] : []),
+                ]}
+              >
+                <BookMarked size={20} /> 스크랩북
+              </PopMenu>
+          )}
           <button type="button" onClick={() => onShare(c)} className={act}>
             <Share size={20} /> 공유 · 저장
           </button>

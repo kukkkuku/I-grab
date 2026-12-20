@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { BookOpen, ChevronLeft, Combine, Globe, ImagePlus, LayoutGrid, List, MoreHorizontal } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { BookOpen, BookPlus, ChevronLeft, Combine, DownloadCloud, FolderInput, FolderPlus, Globe, ImagePlus, LayoutGrid, List, MoreHorizontal, Pencil, Plus, Trash2, UploadCloud } from 'lucide-react'
+import PopMenu, { type MenuRow } from './PopMenu'
 import BookCover, { NewBookCover, spineColor } from './BookCover'
 import { fmtDate } from '../lib/util'
 import FolderChar, { NewFolderChar } from './FolderChar'
@@ -46,6 +47,12 @@ export default function DrawerTab({
   onAddFromSites,
   onMove,
   onMerge,
+  onMoveBookTo,
+  onRemoveBook,
+  onAddLoose,
+  onAddSitesLoose,
+  onBackup,
+  onRestore,
 }: {
   folders: Folder[]
   shelves: Shelf[]
@@ -65,6 +72,14 @@ export default function DrawerTab({
   onAddFromSites: (bookId: string) => void
   onMove: (c: Capture, target: string) => void
   onMerge: (ids: string[]) => void
+  /** 메뉴로 스크랩북을 폴더에 넣기(null이면 폴더 밖으로) */
+  onMoveBookTo: (f: Folder, shelfId: string | null) => void
+  onRemoveBook: (f: Folder) => void
+  /** + 메뉴: 스크랩북을 정하지 않고 담기 */
+  onAddLoose: () => void
+  onAddSitesLoose: () => void
+  onBackup: () => void
+  onRestore: (f: File) => void
 }) {
   const [mode, setModeState] = useState<ViewMode>(readMode)
   const setMode = (m: ViewMode) => {
@@ -96,6 +111,19 @@ export default function DrawerTab({
   const { drag, onPressStart } = useCardDrag<Capture>(onMove)
   const bookDrag = useCardDrag<Folder>(onMoveBook)
   const active = folders.find((f) => f.id === openFolder)
+  const restoreFile = useRef<HTMLInputElement>(null)
+  const bookRows = (f: Folder): MenuRow[] => [
+    ...(shelves.length
+      ? [
+          { title: '폴더로 옮기기' },
+          ...shelves.filter((x) => x.id !== f.shelfId).map((x) => ({ label: x.name, icon: <FolderInput size={17} />, onClick: () => onMoveBookTo(f, x.id) })),
+          ...(f.shelfId && shelves.some((x) => x.id === f.shelfId) ? [{ label: '폴더 밖으로 빼기', onClick: () => onMoveBookTo(f, null) }] : []),
+          'sep' as const,
+        ]
+      : []),
+    { label: '이름 · 폴더 바꾸기', icon: <Pencil size={17} />, onClick: () => onFolderMenu(f), testid: 'book-edit' },
+    { label: '스크랩북 지우기', icon: <Trash2 size={17} />, danger: true, onClick: () => onRemoveBook(f) },
+  ]
 
   if (active) {
     const items = inBook(active.id)
@@ -108,9 +136,9 @@ export default function DrawerTab({
         <div className="mb-3 flex items-center gap-2">
           <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{active.name}</h1>
           <span className="text-sm text-neutral-500">{items.length}장</span>
-          <button type="button" onClick={() => onFolderMenu(active)} aria-label="스크랩북 고치기" className="rounded-full p-2 text-neutral-500 active:bg-neutral-200">
+          <PopMenu label="스크랩북 메뉴" rows={bookRows(active)} className="rounded-full p-2 text-neutral-500 active:bg-neutral-200" testid="book-menu">
             <MoreHorizontal size={20} />
-          </button>
+          </PopMenu>
         </div>
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex rounded-xl bg-neutral-200/70 p-1" role="tablist">
@@ -160,22 +188,30 @@ export default function DrawerTab({
     ) : null
   const pressProps = (f: Folder) => ({
     onClick: () => (selecting ? toggleSel(f.id) : setOpenFolder(f.id)),
-    onPointerDown: shelf || selecting ? undefined : (e: React.PointerEvent) => bookDrag.onPressStart(f, e),
+    onPointerDown: shelf || selecting || !shelves.length ? undefined : (e: React.PointerEvent) => bookDrag.onPressStart(f, e),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     'data-drop': f.id,
     'data-testid': 'folder-card',
   })
   const cover = (f: Folder) => (
-    <button
-      key={f.id}
-      type="button"
-      {...pressProps(f)}
-      aria-pressed={selecting ? sel.includes(f.id) : undefined}
-      className={`relative min-w-0 select-none rounded-lg text-left transition-transform [-webkit-touch-callout:none] ${ring(drag?.over === f.id)} ${bookDrag.drag?.c.id === f.id ? 'opacity-30' : ''}`}
-    >
-      {check(f)}
-      <BookCover book={f} items={inBook(f.id)} />
-    </button>
+    <div key={f.id} className="relative min-w-0">
+      <button
+        type="button"
+        {...pressProps(f)}
+        aria-pressed={selecting ? sel.includes(f.id) : undefined}
+        className={`relative block w-full min-w-0 select-none rounded-lg text-left transition-transform [-webkit-touch-callout:none] ${ring(drag?.over === f.id)} ${bookDrag.drag?.c.id === f.id ? 'opacity-30' : ''}`}
+      >
+        {check(f)}
+        <BookCover book={f} items={inBook(f.id)} />
+      </button>
+      {!selecting && (
+        <div className="absolute right-0.5 top-0.5 z-10">
+          <PopMenu label={`${f.name} 메뉴`} rows={bookRows(f)} className="flex h-9 w-9 items-center justify-center rounded-full text-white [filter:drop-shadow(0_1px_2px_rgba(0,0,0,0.6))] active:bg-black/20">
+            <MoreHorizontal size={18} />
+          </PopMenu>
+        </div>
+      )}
+    </div>
   )
   // 리스트 카드(독서 아틀라스 서재와 같은 모양): 표지 썸네일 · 날짜와 사이트 · 제목 · 장 수
   const row = (f: Folder) => {
@@ -198,14 +234,34 @@ export default function DrawerTab({
           {selecting ? (
             <span className={`mr-1 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-bold ${sel.includes(f.id) ? 'border-clay bg-clay text-white' : 'border-neutral-300'}`}>{sel.includes(f.id) ? sel.indexOf(f.id) + 1 : ''}</span>
           ) : (
-            <button type="button" onClick={() => onFolderMenu(f)} aria-label={`${f.name} 고치기`} className="pointer-events-auto -mr-0.5 -mt-1 self-start rounded-xl p-1.5 text-neutral-400 active:bg-neutral-200">
-              <MoreHorizontal size={18} />
-            </button>
+            <div className="pointer-events-auto -mr-0.5 -mt-1 self-start">
+              <PopMenu label={`${f.name} 메뉴`} rows={bookRows(f)} className="rounded-xl p-1.5 text-neutral-400 active:bg-neutral-200">
+                <MoreHorizontal size={18} />
+              </PopMenu>
+            </div>
           )}
         </div>
       </div>
     )
   }
+  const addRows: MenuRow[] = [
+    { label: '사이트에서 담기', icon: <Globe size={17} />, onClick: onAddSitesLoose, testid: 'add-sites' },
+    { label: '사진 · 붙여넣기', icon: <ImagePlus size={17} />, onClick: onAddLoose, testid: 'add-photos' },
+    'sep',
+    { label: '새 스크랩북', icon: <BookPlus size={17} />, onClick: () => onNewFolder(shelf?.id), testid: 'add-book' },
+    ...(shelf ? [] : [{ label: '새 폴더', icon: <FolderPlus size={17} />, onClick: onNewShelf, testid: 'add-shelf' }]),
+  ]
+  const moreRows: MenuRow[] = [
+    ...(shelf ? [{ label: '폴더 고치기', icon: <Pencil size={17} />, onClick: () => onShelfMenu(shelf) }] : []),
+    ...(booksHere.length > 1 ? [{ label: '스크랩북 합치기', icon: <Combine size={17} />, onClick: () => { setSelecting(true); setSel([]) }, testid: 'merge-start' }] : []),
+    ...(shelf
+      ? []
+      : [
+          'sep' as const,
+          { label: '백업 파일 만들기', icon: <UploadCloud size={17} />, onClick: onBackup, testid: 'backup-make' },
+          { label: '백업 가져오기', icon: <DownloadCloud size={17} />, onClick: () => restoreFile.current?.click(), testid: 'backup-restore' },
+        ]),
+  ]
   const segBtn = (on: boolean) => `flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${on ? 'bg-white text-ink shadow-sm' : 'text-neutral-500'}`
   return (
     <div data-testid="drawer-tab">
@@ -217,13 +273,35 @@ export default function DrawerTab({
           <div className="mb-4 flex items-center gap-3">
             <FolderChar id={shelf.id} count={booksHere.length} className="h-12 w-12 flex-none" />
             <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">{shelf.name}</h1>
-            <button type="button" onClick={() => onShelfMenu(shelf)} aria-label="폴더 고치기" className="rounded-full p-2 text-neutral-500 active:bg-neutral-200">
+            <PopMenu label="더 보기" rows={moreRows} className="rounded-full p-2 text-neutral-500 active:bg-neutral-200" testid="drawer-more">
               <MoreHorizontal size={20} />
-            </button>
+            </PopMenu>
           </div>
         </>
       ) : (
         <>
+          <div className="mb-3 flex items-center gap-1">
+            <h1 className="min-w-0 flex-1 truncate text-2xl font-bold">스크랩북</h1>
+            <PopMenu label="담기 · 새로 만들기" rows={addRows} className="rounded-full p-2 text-neutral-600 active:bg-neutral-200" testid="drawer-add">
+              <Plus size={22} />
+            </PopMenu>
+            <PopMenu label="더 보기" rows={moreRows} className="rounded-full p-2 text-neutral-500 active:bg-neutral-200" testid="drawer-more">
+              <MoreHorizontal size={20} />
+            </PopMenu>
+            <input
+              ref={restoreFile}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) onRestore(f)
+              }}
+            />
+          </div>
+          {shelves.length > 0 && (
+          <>
           <h2 className="mb-2 text-sm font-bold text-neutral-500">폴더</h2>
           <div className="mb-5 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5 md:grid-cols-6">
             {shelves.map((x) => (
@@ -237,16 +315,13 @@ export default function DrawerTab({
               <span className="mt-0.5 block text-xs font-semibold text-neutral-500">새 폴더</span>
             </button>
           </div>
+          </>
+          )}
         </>
       )}
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-neutral-500">스크랩북{shelf ? '' : booksHere.length ? ' · 폴더 밖' : ''}</h2>
+        <h2 className="text-sm font-bold text-neutral-500">{shelf ? '스크랩북' : shelves.length ? '스크랩북 · 폴더 밖' : '내 스크랩북'}</h2>
         <div className="flex items-center gap-1.5">
-          {booksHere.length > 1 && !selecting && (
-            <button type="button" onClick={() => { setSelecting(true); setSel([]) }} className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-neutral-600 active:bg-neutral-200" data-testid="merge-start">
-              <Combine size={15} /> 합치기
-            </button>
-          )}
           <div className="flex rounded-lg bg-neutral-200/70 p-0.5" role="tablist" aria-label="스크랩북 보기">
             <button type="button" role="tab" aria-selected={shelfMode === 'cover'} onClick={() => setShelfMode('cover')} className={segBtn(shelfMode === 'cover')} data-testid="shelf-cover">
               <LayoutGrid size={14} /> 표지
@@ -296,7 +371,7 @@ export default function DrawerTab({
           </button>
         </div>
       )}
-      {!shelf && folders.length === 0 && <p className="-mt-3 mb-6 text-sm leading-relaxed text-neutral-500">「새 스크랩북」으로 주제별 스크랩북을 만들고 캡쳐를 담아 보세요. 스크랩북이 많아지면 「새 폴더」로 묶을 수 있어요. 카드는 꾹 눌러 표지 위로, 표지는 꾹 눌러 폴더 위로 끌어다 놓을 수 있어요.</p>}
+      {!shelf && folders.length === 0 && <p className="-mt-3 mb-6 text-sm leading-relaxed text-neutral-500">「새 스크랩북」으로 주제별 스크랩북을 만들고 캡쳐를 담아 보세요. 스크랩북이 많아지면 위 ＋ 메뉴의 「새 폴더」로 묶을 수 있어요. 카드는 꾹 눌러 표지 위로, 표지는 꾹 눌러 폴더 위로 끌어다 놓을 수 있어요.</p>}
       {!shelf && loose.length > 0 && (
         <>
           <div className="mb-2 flex items-center justify-between">

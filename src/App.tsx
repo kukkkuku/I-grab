@@ -17,6 +17,7 @@ import { fromPasteEvent } from './lib/clipboard'
 import { shareCapture } from './lib/share'
 import { clearVisit, markVisit, readVisit, type Visit } from './lib/visit'
 import { uid } from './lib/util'
+import { makeBackup, restoreBackup } from './lib/backup'
 import type { Capture, Folder, Shelf, Site } from './lib/types'
 
 type Tab = 'drawer' | 'sites' | 'all'
@@ -199,6 +200,29 @@ export default function App() {
             setTargetBook(id)
             go('sites')
           }}
+          onAddSitesLoose={() => {
+            setTargetBook(null)
+            go('sites')
+          }}
+          onAddLoose={() => openAdd()}
+          onMoveBookTo={async (f, shelfId) => {
+            await putFolder({ ...f, shelfId: shelfId ?? undefined })
+            await reload()
+            setToast({ text: shelfId ? `「${shelves.find((x) => x.id === shelfId)?.name ?? ''}」 폴더에 넣었어요` : '폴더 밖으로 뺐어요' })
+          }}
+          onRemoveBook={async (f) => {
+            if (!confirm(`「${f.name}」 스크랩북을 지울까요?\n안의 캡쳐는 지워지지 않고 「스크랩북에 넣지 않은 캡쳐」로 가요.`)) return
+            await removeFolder(f.id)
+            if (openFolder === f.id) setOpenFolder(null)
+            await reload()
+            setToast({ text: '스크랩북을 지웠어요' })
+          }}
+          onBackup={() => void makeBackup().catch((e: Error) => setToast({ text: e.message || '백업 파일을 만들지 못했어요' }))}
+          onRestore={async (file) => {
+            const m = await restoreBackup(file)
+            await reload()
+            setToast({ text: m })
+          }}
         />
       )}
       {tab === 'sites' && targetBookName && (
@@ -283,6 +307,12 @@ export default function App() {
           setIndex={(i) => setView({ ...view, i })}
           onClose={() => setView(null)}
           onEdit={(c) => setModal({ k: 'edit', c })}
+          books={folders}
+          onMoveTo={async (c, bookId) => {
+            await putCapture({ ...c, folderId: bookId ?? undefined })
+            await reload()
+            setToast({ text: bookId ? `「${folders.find((f) => f.id === bookId)?.name ?? ''}」에 넣었어요` : '스크랩북에서 뺐어요' })
+          }}
           onShare={(c) => void shareCapture(c).then((r) => r === 'downloaded' && setToast({ text: '파일로 내려받았어요' })).catch((e: Error) => setToast({ text: e.message }))}
           onDelete={async (c) => {
             await trashCaptures([c.id], true)

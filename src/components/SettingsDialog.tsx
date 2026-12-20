@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Sheet from './Sheet'
-import { exportAll, importAll, listTrash, purgeCapture, restoreBuiltins, trashCaptures } from '../lib/db'
-import { fmtDate } from '../lib/util'
+import { listTrash, purgeCapture, restoreBuiltins, trashCaptures } from '../lib/db'
+import { makeBackup, restoreBackup } from '../lib/backup'
 import type { Capture } from '../lib/types'
 
 /** 설정: 백업 · 가져오기 · 휴지통 · 기본 사이트 되살리기 · 버전 */
@@ -12,25 +12,7 @@ export default function SettingsDialog({ onClose, onChanged }: { onClose: () => 
   const reload = () => void listTrash().then(setTrash)
   useEffect(reload, [])
 
-  const backup = async () => {
-    const b = await exportAll()
-    const name = `I-grab 백업 ${fmtDate(Date.now())}.json`
-    const f = new File([b], name, { type: 'application/json' })
-    if (navigator.canShare?.({ files: [f] })) {
-      try {
-        await navigator.share({ files: [f] })
-        return
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') return
-      }
-    }
-    const url = URL.createObjectURL(b)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 2000)
-  }
+  const backup = makeBackup
   const sec = 'mt-5 text-sm font-bold text-neutral-500'
   const btn = 'rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-semibold'
   return (
@@ -49,13 +31,8 @@ export default function SettingsDialog({ onClose, onChanged }: { onClose: () => 
             const f = e.target.files?.[0]
             e.target.value = ''
             if (!f) return
-            try {
-              const n = await importAll(f)
-              setMsg(`캡쳐 ${n}장을 가져왔어요.`)
-              onChanged()
-            } catch (er) {
-              setMsg((er as Error).message || '가져오지 못했어요.')
-            }
+            setMsg(await restoreBackup(f))
+            onChanged()
           }}
         />
       </div>
