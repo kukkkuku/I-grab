@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 /// 스크랩북 탭: 폴더 › 스크랩북 › 캡쳐. shelf가 있으면 그 폴더 안을 보여 준다
 struct ShelfView: View {
@@ -21,6 +22,16 @@ struct ShelfView: View {
     @State private var dropTarget: String?
     @State private var addingPhotos: Scrapbook?
     @State private var deletingBook: Scrapbook?
+    @State private var addingLoose = false
+    @State private var importing = false
+    @State private var restoreMessage: String?
+    /// 백업 안내를 이번에는 닫아 둠
+    @State private var backupTipClosed = false
+    /// 마지막 백업 시각(Backup.export가 적는다). 바뀌면 안내가 바로 사라지게 여기서 지켜본다
+    @AppStorage(Backup.lastKey) private var lastBackup: Double = 0
+    private var daysSinceBackup: Int? {
+        lastBackup > 0 ? Calendar.current.dateComponents([.day], from: Date(timeIntervalSince1970: lastBackup), to: Date()).day : nil
+    }
 
     enum SheetKind: Identifiable {
         case newShelf, newBook, editShelf(Shelf), editBook(Scrapbook), merge([Scrapbook]), newBookFor(Capture), newShelfFor(Scrapbook)
@@ -46,7 +57,8 @@ struct ShelfView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if shelf == nil { foldersSection }
+                if shelf == nil && !captures.isEmpty && !backupTipClosed && (daysSinceBackup ?? 999) >= 14 { backupTip }
+                if shelf == nil && !shelves.isEmpty { foldersSection }
                 booksSection
                 if shelf == nil && !loose.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -62,10 +74,33 @@ struct ShelfView: View {
         .background(Theme.bg)
         .navigationTitle(shelf?.name ?? "스크랩북")
         .toolbar {
-            if let shelf {
+            if shelf == nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { sheet = .editShelf(shelf) } label: { Image(systemName: "ellipsis.circle") }
+                    Menu {
+                        Button("사이트에서 담기", systemImage: "globe") { state.targetBook = nil; state.tab = 1 }
+                        Button("사진 · 붙여넣기", systemImage: "photo.badge.plus") { addingLoose = true }
+                        Divider()
+                        Button("새 스크랩북", systemImage: "book.closed") { sheet = .newBook }
+                        Button("새 폴더", systemImage: "folder.badge.plus") { sheet = .newShelf }
+                    } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("담기 · 새로 만들기")
                 }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if let shelf {
+                        Button("폴더 고치기", systemImage: "pencil") { sheet = .editShelf(shelf) }
+                    }
+                    if booksHere.count > 1 {
+                        Button("스크랩북 합치기", systemImage: "rectangle.stack.badge.plus") { selecting = true; selected = [] }
+                    }
+                    if shelf == nil {
+                        Divider()
+                        Button("백업 파일 만들기", systemImage: "square.and.arrow.up.on.square") { Backup.export(context) }
+                        Button("백업 가져오기", systemImage: "square.and.arrow.down.on.square") { importing = true }
+                    }
+                } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("더 보기")
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -76,6 +111,37 @@ struct ShelfView: View {
         .sheet(item: $addingPhotos) { b in
             AddPhotosSheet(book: b)
         }
+        .sheet(isPresented: $addingLoose) { AddPhotosSheet(book: nil) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { restoreMessage = Backup.restore(from: url, into: context) }
+        }
+        .alert(restoreMessage ?? "", isPresented: Binding(get: { restoreMessage != nil }, set: { if !$0 { restoreMessage = nil } })) {
+            Button("확인") { restoreMessage = nil }
+        }
+    }
+
+    // MARK: 백업 안내
+
+    /// 자료가 이 폰에만 있으니 가끔 백업하라고 알려 준다(마지막 백업 뒤 14일)
+    private var backupTip: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "externaldrive.badge.exclamationmark").foregroundStyle(Theme.clay)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(daysSinceBackup.map { "백업한 지 \($0)일 지났어요" } ?? "아직 백업하지 않았어요").font(.subheadline.weight(.bold))
+                Text("캡쳐는 이 아이폰에만 있어요. 백업 파일을 iCloud Drive에 저장해 두면 앱을 지우거나 폰을 바꿔도 되살릴 수 있어요.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("지금 백업하기") { Backup.export(context) }
+                    .font(.subheadline.weight(.semibold)).padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+            Button { backupTipClosed = true } label: {
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("백업 안내 닫기")
+            .padding(.top, -12).padding(.trailing, -12)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.claySoft))
     }
 
     // MARK: 폴더
@@ -119,9 +185,6 @@ struct ShelfView: View {
             HStack {
                 Text(shelf == nil && !booksHere.isEmpty ? "스크랩북 · 폴더 밖" : "스크랩북").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
                 Spacer()
-                if booksHere.count > 1 && !selecting {
-                    Button { selecting = true; selected = [] } label: { Label("합치기", systemImage: "rectangle.stack.badge.plus").font(.caption.weight(.semibold)) }
-                }
                 Picker("보기", selection: $mode) {
                     Image(systemName: "square.grid.3x2").tag("cover")
                     Image(systemName: "list.bullet").tag("list")
@@ -170,7 +233,7 @@ struct ShelfView: View {
             NavigationLink { ScrapbookView(book: b) } label: { content }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    BookMenuItems(book: b, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
+                    BookMenuItems(book: b, shelves: shelves, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
                 }
                 .draggable(DragItem.book(b.uid)) { BookCover(book: b).frame(width: 90) }
                 .dropDestination(for: String.self) { items, _ in
@@ -182,7 +245,7 @@ struct ShelfView: View {
 
     private func bookMenu(_ b: Scrapbook) -> some View {
         Menu {
-            BookMenuItems(book: b, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
+            BookMenuItems(book: b, shelves: shelves, onEdit: { sheet = .editBook(b) }, onDelete: { deletingBook = b })
         } label: {
             Image(systemName: "ellipsis").font(.footnote.weight(.bold))
                 .foregroundStyle(mode == "cover" ? Color.white : Color.secondary)

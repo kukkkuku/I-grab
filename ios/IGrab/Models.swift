@@ -83,6 +83,25 @@ final class Capture {
         self.scrapbook = scrapbook
     }
 
+    /// 백업에서 되살릴 때: 그림을 다시 줄이지 않고 그대로 넣는다
+    init(restoring uid: String, imageData: Data, thumbData: Data, width: Double, height: Double,
+         siteName: String?, siteURL: String?, pageURL: String?, imageURL: String?,
+         memo: String, tags: [String], createdAt: Date, scrapbook: Scrapbook?) {
+        self.uid = uid
+        self.imageData = imageData
+        self.thumbData = thumbData
+        self.width = width
+        self.height = height
+        self.siteName = siteName
+        self.siteURL = siteURL
+        self.pageURL = pageURL
+        self.imageURL = imageURL
+        self.memo = memo
+        self.tags = tags
+        self.createdAt = createdAt
+        self.scrapbook = scrapbook
+    }
+
     var thumbImage: UIImage? { UIImage(data: thumbData) }
     var fullImage: UIImage? { UIImage(data: imageData) }
 }

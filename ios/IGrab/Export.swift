@@ -62,7 +62,7 @@ enum Export {
         return total == 1 ? "\(base).jpg" : "\(base) \(String(format: "%02d", i + 1)).jpg"
     }
 
-    private static func notice(_ text: String, brief: Bool = false) {
+    static func notice(_ text: String, brief: Bool = false) {
         let a = UIAlertController(title: nil, message: text, preferredStyle: .alert)
         if !brief { a.addAction(UIAlertAction(title: "확인", style: .default)) }
         present(a)
@@ -70,7 +70,7 @@ enum Export {
     }
 
     /// 메뉴가 닫히는 동안에는 새 창이 안 뜨므로 조금 기다렸다가 맨 위 화면에 띄운다
-    private static func present(_ vc: UIViewController) {
+    static func present(_ vc: UIViewController) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
             guard var top = scene?.keyWindow?.rootViewController else { return }

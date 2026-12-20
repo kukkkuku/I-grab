@@ -434,10 +434,26 @@ struct BrowserView: View {
     // MARK: 위 · 아래 막대
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 0) {
+            // 닫기 · 뒤로는 메뉴에 숨기지 않고 늘 보이게(전체 화면이라 아래로 밀어 닫을 수 없다)
+            Button { tray.isEmpty && receiving.isEmpty ? dismiss() : (confirmingExit = true) } label: {
+                Image(systemName: "xmark").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("사이트 닫기")
+            Button { store.webView.goBack() } label: {
+                Image(systemName: "chevron.left").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .disabled(!store.canGoBack)
+            .opacity(store.canGoBack ? 1 : 0.35)
+            .accessibilityLabel("뒤로")
+            Spacer()
+            HStack(spacing: 6) {
+                Text(site.name).font(.title3.weight(.bold)).lineLimit(1)
+                if store.loading { ProgressView().controlSize(.small) }
+            }
+            Spacer()
             Menu {
                 Section(store.url?.host ?? site.name) {
-                    Button { store.webView.goBack() } label: { Label("뒤로", systemImage: "chevron.left") }.disabled(!store.canGoBack)
                     Button { store.webView.reload() } label: { Label("새로고침", systemImage: "arrow.clockwise") }
                     Button { if let u = store.url { UIApplication.shared.open(u) } } label: { Label("Safari로 열기", systemImage: "safari") }
                     // 링크로 연 새 사이트
@@ -448,17 +464,10 @@ struct BrowserView: View {
                         } label: { Label("사이트 목록에 추가", systemImage: "plus") }
                     }
                 }
-                Button { tray.isEmpty && receiving.isEmpty ? dismiss() : (confirmingExit = true) } label: { Label("사이트 닫기", systemImage: "xmark") }
             } label: {
-                Image(systemName: "line.3.horizontal").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "ellipsis.circle").font(.title3.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .accessibilityLabel("메뉴")
-            Spacer()
-            HStack(spacing: 6) {
-                Text(site.name).font(.title3.weight(.bold)).lineLimit(1)
-                if store.loading { ProgressView().controlSize(.small) }
-            }
-            Spacer()
+            .accessibilityLabel("더 보기")
             heart
         }
         .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)

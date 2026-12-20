@@ -42,6 +42,7 @@ struct CaptureCard: View {
 struct CaptureGrid: View {
     let captures: [Capture]
     @State private var viewing: ViewerTarget?
+    @Query(sort: \Scrapbook.createdAt) private var books: [Scrapbook]
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -53,7 +54,21 @@ struct CaptureGrid: View {
                 .draggable(DragItem.capture(c.uid)) {
                     CaptureCard(capture: c).frame(width: 110)
                 }
-                .contextMenu { ExportMenuItems(captures: [c], name: c.scrapbook?.name ?? c.siteName ?? "I-grab") }
+                .contextMenu {
+                    ExportMenuItems(captures: [c], name: c.scrapbook?.name ?? c.siteName ?? "I-grab")
+                    // 끌어 넣기를 몰라도 옮길 수 있게
+                    if !books.isEmpty {
+                        Menu("스크랩북에 넣기", systemImage: "book.closed") {
+                            ForEach(books.filter { $0.uid != c.scrapbook?.uid }, id: \.uid) { b in
+                                Button(b.name) { c.scrapbook = b }
+                            }
+                            if c.scrapbook != nil {
+                                Divider()
+                                Button("스크랩북에서 빼기") { c.scrapbook = nil }
+                            }
+                        }
+                    }
+                }
             }
         }
         .fullScreenCover(item: $viewing) { t in
@@ -160,11 +175,13 @@ struct BookRow: View {
 struct ShelfIcon: View {
     let shelf: Shelf
     var highlighted = false
+    /// 아이폰 글자 크기 설정을 따라 아이콘도 커진다
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 4) {
             Image(systemName: (shelf.scrapbooks ?? []).isEmpty ? "folder" : "folder.fill")
-                .font(.system(size: 44))
+                .font(.system(size: iconSize))
                 .foregroundStyle(Theme.pastel(shelf.uid).opacity(1), Theme.spine(shelf.uid))
                 .symbolRenderingMode(.palette)
                 .scaleEffect(highlighted ? 1.15 : 1)
@@ -181,12 +198,24 @@ struct ShelfIcon: View {
 /// 스크랩북 ⋯ 메뉴에 들어가는 항목(목록 · 꾹 누르기 · 스크랩북 안에서 같이 쓴다)
 struct BookMenuItems: View {
     let book: Scrapbook
+    var shelves: [Shelf] = []
     let onEdit: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
         ExportMenuItems(captures: book.sortedCaptures, name: book.name, whole: true)
         Divider()
+        if !shelves.isEmpty {
+            Menu("폴더로 옮기기", systemImage: "folder") {
+                ForEach(shelves.filter { $0.uid != book.shelf?.uid }, id: \.uid) { s in
+                    Button(s.name) { book.shelf = s }
+                }
+                if book.shelf != nil {
+                    Divider()
+                    Button("폴더 밖으로 빼기") { book.shelf = nil }
+                }
+            }
+        }
         Button("이름 · 폴더 바꾸기", systemImage: "pencil", action: onEdit)
         Button("스크랩북 지우기", systemImage: "trash", role: .destructive, action: onDelete)
     }

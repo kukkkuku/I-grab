@@ -4,6 +4,7 @@ import SwiftData
 /// 전체: 모든 캡쳐를 사이트 · 태그 · 글자로 걸러 보기
 struct AllCapturesView: View {
     @Query(sort: \Capture.createdAt, order: .reverse) private var captures: [Capture]
+    @Environment(AppState.self) private var state
     @State private var query = ""
     @State private var site = ""
     @State private var tag = ""
@@ -47,8 +48,17 @@ struct AllCapturesView: View {
                     }
                 }
                 if list.isEmpty {
-                    Text(captures.isEmpty ? "아직 모은 캡쳐가 없어요." : "맞는 캡쳐가 없어요.")
-                        .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 60)
+                    VStack(spacing: 12) {
+                        Text(captures.isEmpty ? "아직 모은 캡쳐가 없어요." : "맞는 캡쳐가 없어요.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if captures.isEmpty {
+                            Button("사이트에서 담기") { state.targetBook = nil; state.tab = 1 }
+                                .buttonStyle(.borderedProminent)
+                        } else {
+                            Button("거르기 지우기") { site = ""; tag = ""; query = "" }
+                        }
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 60)
                 } else {
                     Text("\(list.count)장").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
                     CaptureGrid(captures: list)
@@ -62,6 +72,7 @@ struct AllCapturesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("사진 · 붙여넣기로 담기")
             }
         }
         .sheet(isPresented: $adding) { AddPhotosSheet(book: nil) }

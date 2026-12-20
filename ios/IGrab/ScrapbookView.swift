@@ -85,7 +85,7 @@ struct ScrapbookView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    BookMenuItems(book: book, onEdit: { editing = true }, onDelete: { confirming = book })
+                    BookMenuItems(book: book, shelves: shelves, onEdit: { editing = true }, onDelete: { confirming = book })
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("스크랩북 더 보기")
             }
@@ -204,7 +204,7 @@ struct BookCoverPage: View {
             .frame(maxWidth: gridWidth)
             Spacer()
             Text("I-grab 레퍼런스").font(.subheadline.weight(.semibold)).foregroundStyle(Color.orange)
-            Text(title).font(.system(size: 34, weight: .bold)).foregroundStyle(.white)
+            Text(title).font(.largeTitle.bold()).foregroundStyle(.white).minimumScaleFactor(0.6)
             Text("\(captures.count)장").font(.subheadline).foregroundStyle(.white.opacity(0.6))
         }
         .padding(24)
