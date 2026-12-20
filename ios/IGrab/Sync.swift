@@ -163,6 +163,8 @@ final class SyncManager: ObservableObject {
     }
     @Published var busy = false
     @Published var step = ""
+    /// 캡쳐를 받거나 올릴 때 몇 개 중 몇 개째인지(막대로 보여 준다). 없으면 nil
+    @Published var count: (done: Int, total: Int)?
     @Published var message: String?
 
     var signedIn: Bool { !email.isEmpty }
@@ -220,6 +222,7 @@ final class SyncManager: ObservableObject {
         defer {
             busy = false
             step = ""
+            count = nil
         }
         var token = given
         if token == nil { token = await call { GoogleLogin.shared.refresh(clientId: Self.clientId, reply: $0) }.token }
@@ -374,6 +377,7 @@ final class SyncManager: ObservableObject {
                 books[id] = n
             }
         }
+        let toGet = merged.captures.keys.filter { caps[$0] == nil && files[SyncFiles.image($0)] != nil && files[SyncFiles.thumb($0)] != nil }.count
         for (id, c) in merged.captures {
             let book = c.book.flatMap { books[$0] }
             if let o = caps[id] {
@@ -387,15 +391,18 @@ final class SyncManager: ObservableObject {
                     merged.captures[id] = nil
                     continue
                 }
-                step = "캡쳐 받는 중… \(res.got + 1)"
+                step = "캡쳐 받는 중"
+                count = (res.got, toGet)
                 let img = try await drive.download(iid)
                 let th = try await drive.download(tid)
                 context.insert(Capture(restoring: id, imageData: img, thumbData: th, width: c.width, height: c.height,
                                        siteName: c.siteName, siteURL: c.siteURL, pageURL: c.pageURL, imageURL: c.imageURL,
                                        memo: c.memo, tags: c.tags, createdAt: c.createdAt, scrapbook: book))
                 res.got += 1
+                count = (res.got, toGet)
             }
         }
+        count = nil
         for (key, s) in merged.sites {
             if let o = sites[key] {
                 if o.name != s.name { o.name = s.name }
@@ -429,13 +436,17 @@ final class SyncManager: ObservableObject {
         }
         step = "목록 저장 중…"
         try await pushIndex()
-        for (id, c) in caps where merged.captures[id] != nil && (files[SyncFiles.image(id)] == nil || files[SyncFiles.thumb(id)] == nil) {
-            step = "캡쳐 올리는 중… \(res.sent + 1)"
+        let toSend = caps.filter { merged.captures[$0.key] != nil && (files[SyncFiles.image($0.key)] == nil || files[SyncFiles.thumb($0.key)] == nil) }
+        for (id, c) in toSend {
+            step = "캡쳐 올리는 중"
+            count = (res.sent, toSend.count)
             if files[SyncFiles.image(id)] == nil { files[SyncFiles.image(id)] = try await drive.upload(name: SyncFiles.image(id), data: c.imageData, mime: "image/jpeg", id: nil) }
             if files[SyncFiles.thumb(id)] == nil { files[SyncFiles.thumb(id)] = try await drive.upload(name: SyncFiles.thumb(id), data: c.thumbData, mime: "image/jpeg", id: nil) }
             res.sent += 1
+            count = (res.sent, toSend.count)
             if res.sent % 10 == 0 { try await pushIndex() }
         }
+        count = nil
         // 지운 캡쳐의 그림 파일 정리
         for (key, _) in tomb where key.hasPrefix("c:") {
             let id = String(key.dropFirst(2))
@@ -477,11 +488,7 @@ struct SyncView: View {
                         Button {
                             Task { await sync.sync(context) }
                         } label: {
-                            HStack {
-                                Text(sync.busy ? (sync.step.isEmpty ? "동기화하는 중…" : sync.step) : "지금 동기화")
-                                Spacer()
-                                if sync.busy { ProgressView() }
-                            }
+                            if sync.busy { SyncProgress(sync: sync) } else { Text("지금 동기화") }
                         }
                         .disabled(sync.busy)
                         Button("로그아웃", role: .destructive) { sync.signOut() }
@@ -492,11 +499,7 @@ struct SyncView: View {
                         Button {
                             Task { await sync.signIn(context) }
                         } label: {
-                            HStack {
-                                Label(sync.busy ? (sync.step.isEmpty ? "준비하는 중…" : sync.step) : "구글로 로그인", systemImage: "person.crop.circle.badge.checkmark")
-                                Spacer()
-                                if sync.busy { ProgressView() }
-                            }
+                            if sync.busy { SyncProgress(sync: sync) } else { Label("구글로 로그인", systemImage: "person.crop.circle.badge.checkmark") }
                         }
                         .disabled(sync.busy)
                     } footer: {
@@ -513,5 +516,23 @@ struct SyncView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("닫기") { dismiss() } }
             }
         }
+    }
+}
+
+/// 동기화 진행: 캡쳐를 주고받을 때는 「캡쳐 올리는 중 12 / 31」과 막대, 그 밖의 단계는 글만
+struct SyncProgress: View {
+    @ObservedObject var sync: SyncManager
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(sync.step.isEmpty ? "동기화하는 중…" : sync.step)
+                Spacer()
+                if let c = sync.count { Text("\(c.done) / \(c.total)").monospacedDigit().foregroundStyle(.secondary) }
+            }
+            if let c = sync.count, c.total > 0 {
+                ProgressView(value: Double(c.done), total: Double(c.total))
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
