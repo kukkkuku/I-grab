@@ -207,9 +207,21 @@ final class SyncManager: ObservableObject {
         message = "로그아웃했어요. 이 아이폰의 캡쳐는 그대로 남아 있어요."
     }
 
-    /// 앱을 열거나 돌아왔을 때(5분에 한 번까지)
-    func autoSync(_ context: ModelContext) async {
-        guard signedIn, auto, !busy, Date().timeIntervalSince1970 - last > 300 else { return }
+    /// 지난번에 다른 기기가 아직 올리는 중이라 못 받은 캡쳐가 있었는지(있으면 금방 다시 한다)
+    private var unfinished = false
+    /// 20초 뒤 다시는 열 때부터 15번까지만(못 받은 게 끝내 안 올라와도 끝없이 돌지 않게)
+    private var fastLeft = 15
+    private var tried: Double = 0
+
+    /// 자동 동기화. 앱을 열거나 돌아왔을 때는 바로(20초에 한 번까지), 켜 둔 동안은 2분마다,
+    /// 못 받은 캡쳐가 남았으면 20초 뒤에 다시. 「지금 동기화」를 누를 일이 없게 한다
+    func autoSync(_ context: ModelContext, opening: Bool = false) async {
+        if opening { fastLeft = 15 }
+        let fast = !opening && unfinished && fastLeft > 0
+        let gap: Double = opening || fast ? 20 : 120
+        guard signedIn, auto, !busy, Date().timeIntervalSince1970 - max(last, tried) > gap else { return }
+        if fast { fastLeft -= 1 }
+        tried = Date().timeIntervalSince1970
         await sync(context, token: nil, quiet: true)
     }
 
@@ -234,6 +246,7 @@ final class SyncManager: ObservableObject {
         do {
             let r = try await run(context, Drive(token: token))
             last = Date().timeIntervalSince1970
+            unfinished = r.waiting > 0
             if !quiet || r.got + r.sent + r.removed > 0 { message = r.summary }
         } catch is DriveAuthError {
             GoogleLogin.shared.signOut()
@@ -482,7 +495,7 @@ struct SyncView: View {
                         if sync.last > 0 {
                             LabeledContent("마지막 동기화", value: Date(timeIntervalSince1970: sync.last).formatted(date: .abbreviated, time: .shortened))
                         }
-                        Toggle("앱을 열 때 자동으로", isOn: $sync.auto)
+                        Toggle("자동으로(열 때 · 켜 둔 동안)", isOn: $sync.auto)
                     }
                     Section {
                         Button {

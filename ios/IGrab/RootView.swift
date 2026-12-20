@@ -55,10 +55,15 @@ struct RootView: View {
         .animation(.easeOut(duration: 0.2), value: state.toast)
         .task {
             BuiltinSites.seed(context)
-            await SyncManager.shared.autoSync(context) // 로그인해 두었으면 앱을 열 때 기기 간 동기화
+            await SyncManager.shared.autoSync(context, opening: true) // 로그인해 두었으면 앱을 열 때 기기 간 동기화
+            // 켜 둔 동안에도 다른 기기의 변경을 저절로 받는다(2분마다, 못 받은 게 남았으면 20초 뒤)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                if phase == .active { await SyncManager.shared.autoSync(context) }
+            }
         }
         .onChange(of: phase) { _, p in
-            if p == .active { Task { await SyncManager.shared.autoSync(context) } }
+            if p == .active { Task { await SyncManager.shared.autoSync(context, opening: true) } }
         }
     }
 }
