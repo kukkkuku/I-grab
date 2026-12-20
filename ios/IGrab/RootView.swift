@@ -22,6 +22,7 @@ final class AppState {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @State private var state = AppState()
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         TabView(selection: $state.tab) {
@@ -52,6 +53,12 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: state.toast)
-        .task { BuiltinSites.seed(context) }
+        .task {
+            BuiltinSites.seed(context)
+            await SyncManager.shared.autoSync(context) // 로그인해 두었으면 앱을 열 때 기기 간 동기화
+        }
+        .onChange(of: phase) { _, p in
+            if p == .active { Task { await SyncManager.shared.autoSync(context) } }
+        }
     }
 }

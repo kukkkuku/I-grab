@@ -25,6 +25,8 @@ struct ShelfView: View {
     @State private var addingLoose = false
     @State private var importing = false
     @State private var restoreMessage: String?
+    @State private var syncing = false // 「기기 간 동기화」 창
+    @ObservedObject private var sync = SyncManager.shared
     /// 백업 안내를 이번에는 닫아 둠
     @State private var backupTipClosed = false
     /// 마지막 백업 시각(Backup.export가 적는다). 바뀌면 안내가 바로 사라지게 여기서 지켜본다
@@ -57,7 +59,7 @@ struct ShelfView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if shelf == nil && !captures.isEmpty && !backupTipClosed && (daysSinceBackup ?? 999) >= 14 { backupTip }
+                if shelf == nil && !captures.isEmpty && !backupTipClosed && !sync.signedIn && (daysSinceBackup ?? 999) >= 14 { backupTip }
                 if shelf == nil && !shelves.isEmpty { foldersSection }
                 booksSection
                 if shelf == nil && !loose.isEmpty {
@@ -96,6 +98,7 @@ struct ShelfView: View {
                     }
                     if shelf == nil {
                         Divider()
+                        Button(sync.signedIn ? "기기 간 동기화 · 켜짐" : "기기 간 동기화", systemImage: "arrow.triangle.2.circlepath.icloud") { syncing = true }
                         Button("백업 파일 만들기", systemImage: "square.and.arrow.up.on.square") { Backup.export(context) }
                         Button("백업 가져오기", systemImage: "square.and.arrow.down.on.square") { importing = true }
                     }
@@ -112,6 +115,7 @@ struct ShelfView: View {
             AddPhotosSheet(book: b)
         }
         .sheet(isPresented: $addingLoose) { AddPhotosSheet(book: nil) }
+        .sheet(isPresented: $syncing) { SyncView() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result { restoreMessage = Backup.restore(from: url, into: context) }
         }
@@ -128,9 +132,12 @@ struct ShelfView: View {
             Image(systemName: "externaldrive.badge.exclamationmark").foregroundStyle(Theme.clay)
             VStack(alignment: .leading, spacing: 6) {
                 Text(daysSinceBackup.map { "백업한 지 \($0)일 지났어요" } ?? "아직 백업하지 않았어요").font(.subheadline.weight(.bold))
-                Text("캡쳐는 이 아이폰에만 있어요. 백업 파일을 iCloud Drive에 저장해 두면 앱을 지우거나 폰을 바꿔도 되살릴 수 있어요.")
+                Text("캡쳐는 이 아이폰에만 있어요. 구글로 로그인해 기기 간 동기화를 켜면 드라이브에 자동으로 보관되고, 백업 파일을 iCloud Drive에 저장해 둘 수도 있어요.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("지금 백업하기") { Backup.export(context) }
+                HStack(spacing: 16) {
+                    Button("동기화 켜기") { syncing = true }
+                    Button("백업 파일 만들기") { Backup.export(context) }
+                }
                     .font(.subheadline.weight(.semibold)).padding(.top, 2)
             }
             Spacer(minLength: 0)
