@@ -73,9 +73,11 @@ struct Drive {
         return data
     }
 
-    /// igrab- 파일 이름 → id
-    func list() async throws -> [String: String] {
+    /// igrab- 파일 이름 → id. 같은 이름이 여럿이면 하나만 쓰고 나머지 id는 dupes로 돌려준다.
+    /// (드라이브 검색어 name contains 'igrab-'는 하이픈 때문에 아무것도 못 찾을 수 있어, 전부 받아 앱에서 거른다)
+    func list() async throws -> (files: [String: String], dupes: [(name: String, id: String)]) {
         var out: [String: String] = [:]
+        var dupes: [(name: String, id: String)] = []
         var pageToken: String?
         repeat {
             var c = URLComponents(string: "\(api)/files")!
@@ -83,18 +85,19 @@ struct Drive {
                 URLQueryItem(name: "spaces", value: "appDataFolder"),
                 URLQueryItem(name: "pageSize", value: "1000"),
                 URLQueryItem(name: "fields", value: "nextPageToken,files(id,name)"),
-                URLQueryItem(name: "q", value: "name contains 'igrab-'"),
             ]
             if let pageToken { q.append(URLQueryItem(name: "pageToken", value: pageToken)) }
             c.queryItems = q
             let data = try await send(URLRequest(url: c.url!))
             let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
             for f in j["files"] as? [[String: Any]] ?? [] {
-                if let id = f["id"] as? String, let name = f["name"] as? String, name.hasPrefix("igrab-") { out[name] = id }
+                if let id = f["id"] as? String, let name = f["name"] as? String, name.hasPrefix("igrab-") {
+                    if out[name] == nil { out[name] = id } else { dupes.append((name, id)) }
+                }
             }
             pageToken = j["nextPageToken"] as? String
         } while pageToken != nil
-        return out
+        return (out, dupes)
     }
 
     func download(_ id: String) async throws -> Data {
@@ -294,11 +297,27 @@ final class SyncManager: ObservableObject {
     private func run(_ context: ModelContext, _ drive: Drive) async throws -> Result {
         var res = Result()
         step = "드라이브 확인 중…"
-        var files = try await drive.list()
+        let listed = try await drive.list()
+        var files = listed.files
         var remote = SyncIndex()
         if let id = files[SyncFiles.index] {
             let data = try await drive.download(id)
-            remote = (try? JSONDecoder().decode(SyncIndex.self, from: data)) ?? SyncIndex()
+            // 못 읽으면 빈 목록으로 덮어쓰지 않고 멈춘다(다른 기기 자료를 지키려고)
+            guard let r = try? JSONDecoder().decode(SyncIndex.self, from: data) else {
+                throw NSError(domain: "Drive", code: 1, userInfo: [NSLocalizedDescriptionKey: "드라이브의 동기화 목록을 읽지 못했어요. 앱을 최신으로 바꾼 뒤 다시 해 주세요."])
+            }
+            remote = r
+        }
+        // 두 기기가 처음에 따로 목록을 만들었으면 목록 파일이 여럿: 빠진 항목을 모두 합친다
+        var extraIndex = false
+        for d in listed.dupes where d.name == SyncFiles.index {
+            guard let r = try? JSONDecoder().decode(SyncIndex.self, from: try await drive.download(d.id)) else { continue }
+            extraIndex = true
+            remote.shelves.merge(r.shelves) { a, _ in a }
+            remote.books.merge(r.books) { a, _ in a }
+            remote.captures.merge(r.captures) { a, _ in a }
+            remote.sites.merge(r.sites) { a, _ in a }
+            remote.tomb.merge(r.tomb) { a, b in max(a, b) }
         }
         let snap = (try? JSONDecoder().decode(SyncIndex.self, from: Data(contentsOf: snapshotURL))) ?? SyncIndex()
         try context.save()
@@ -397,11 +416,25 @@ final class SyncManager: ObservableObject {
         try context.save()
 
         // ── 드라이브에 올리기 ──
+        // 목록을 그림보다 먼저 올린다(그림이 이미 드라이브에 있는 캡쳐만 넣어서). 그래야 캡쳐가 많아도 다른 기기가 폴더 · 스크랩북부터 바로 받는다
+        merged.tomb = tomb
+        var uploaded: SyncIndex? = extraIndex ? nil : remote
+        func pushIndex() async throws {
+            var idx = merged
+            idx.captures = merged.captures.filter { files[SyncFiles.image($0.key)] != nil && files[SyncFiles.thumb($0.key)] != nil }
+            guard idx != uploaded || files[SyncFiles.index] == nil else { return }
+            let data = try JSONEncoder().encode(idx)
+            files[SyncFiles.index] = try await drive.upload(name: SyncFiles.index, data: data, mime: "application/json", id: files[SyncFiles.index])
+            uploaded = idx
+        }
+        step = "목록 저장 중…"
+        try await pushIndex()
         for (id, c) in caps where merged.captures[id] != nil && (files[SyncFiles.image(id)] == nil || files[SyncFiles.thumb(id)] == nil) {
             step = "캡쳐 올리는 중… \(res.sent + 1)"
             if files[SyncFiles.image(id)] == nil { files[SyncFiles.image(id)] = try await drive.upload(name: SyncFiles.image(id), data: c.imageData, mime: "image/jpeg", id: nil) }
             if files[SyncFiles.thumb(id)] == nil { files[SyncFiles.thumb(id)] = try await drive.upload(name: SyncFiles.thumb(id), data: c.thumbData, mime: "image/jpeg", id: nil) }
             res.sent += 1
+            if res.sent % 10 == 0 { try await pushIndex() }
         }
         // 지운 캡쳐의 그림 파일 정리
         for (key, _) in tomb where key.hasPrefix("c:") {
@@ -410,12 +443,10 @@ final class SyncManager: ObservableObject {
                 if let fid = files[name] { try? await drive.remove(fid); files[name] = nil }
             }
         }
-        merged.tomb = tomb
         step = "목록 저장 중…"
-        if merged != remote || files[SyncFiles.index] == nil {
-            let data = try JSONEncoder().encode(merged)
-            try await drive.upload(name: SyncFiles.index, data: data, mime: "application/json", id: files[SyncFiles.index])
-        }
+        try await pushIndex()
+        // 예전에 겹쳐 올라간 같은 이름 파일 정리
+        for d in listed.dupes { try? await drive.remove(d.id) }
         try JSONEncoder().encode(merged).write(to: snapshotURL, options: .atomic)
         return res
     }
